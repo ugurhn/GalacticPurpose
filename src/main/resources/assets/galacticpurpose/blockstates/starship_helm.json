@@ -1,7 +1,19 @@
 {
   "variants": {
-    "": {
+    "facing=north": {
       "model": "galacticpurpose:block/starship_helm"
+    },
+    "facing=east": {
+      "model": "galacticpurpose:block/starship_helm",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "galacticpurpose:block/starship_helm",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "galacticpurpose:block/starship_helm",
+      "y": 270
     }
   }
 }

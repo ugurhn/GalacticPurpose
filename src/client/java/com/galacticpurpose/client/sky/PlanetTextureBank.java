@@ -23,12 +23,74 @@ public final class PlanetTextureBank {
 	public record PlanetTextures(ResourceLocation surface, ResourceLocation clouds) {}
 
 	private static final Map<ExoplanetRoute, PlanetTextures> CACHE = new EnumMap<>(ExoplanetRoute.class);
+	private static PlanetTextures earthLushCache;
+	private static PlanetTextures earthScorchedCache;
 
 	private PlanetTextureBank() {
 	}
 
 	public static PlanetTextures getOrCreate(ExoplanetRoute route) {
 		return CACHE.computeIfAbsent(route, PlanetTextureBank::buildAndRegister);
+	}
+
+	public static PlanetTextures getOrCreateEarth(boolean scorched) {
+		if (scorched) {
+			if (earthScorchedCache == null) {
+				earthScorchedCache = buildEarthTextures(true);
+			}
+			return earthScorchedCache;
+		}
+		if (earthLushCache == null) {
+			earthLushCache = buildEarthTextures(false);
+		}
+		return earthLushCache;
+	}
+
+	private static PlanetTextures buildEarthTextures(boolean scorched) {
+		NativeImage surfImg = new NativeImage(TEX_W, TEX_H, false);
+		NativeImage cloudImg = new NativeImage(TEX_W, TEX_H, false);
+		for (int py = 0; py < TEX_H; py++) {
+			double v = (py + 0.5) / TEX_H;
+			double lat = (v - 0.5) * Math.PI;
+			float y = (float) Math.sin(lat);
+			float cosLat = (float) Math.cos(lat);
+			for (int px = 0; px < TEX_W; px++) {
+				double u = (px + 0.5) / TEX_W;
+				double lon = u * Math.PI * 2.0;
+				float x = (float) (Math.cos(lon) * cosLat);
+				float z = (float) (Math.sin(lon) * cosLat);
+
+				float h = sampleHeightFbm(x * 1.15f, y * 1.15f, z * 1.15f, ExoplanetRoute.SANCTUARY);
+				float hx = sampleHeightFbm((x + 0.014f) * 1.15f, y * 1.15f, z * 1.15f, ExoplanetRoute.SANCTUARY);
+				float relief = Mth.clamp(0.95f + (h - hx) * 11.0f, 0.65f, 1.35f);
+				float land = Mth.clamp((h - 0.50f) / 0.07f, 0.0f, 1.0f);
+				float polar = Mth.clamp((Math.abs(y) - (scorched ? 0.88f : 0.78f)) / 0.14f, 0.0f, 1.0f);
+
+				float rLand = scorched ? 148.0f : 44.0f;
+				float gLand = scorched ? 84.0f : 148.0f;
+				float bLand = scorched ? 52.0f : 66.0f;
+				float r = Mth.lerp(land, 14.0f, rLand) * relief;
+				float g = Mth.lerp(land, scorched ? 68.0f : 92.0f, gLand) * relief;
+				float b = Mth.lerp(land, scorched ? 132.0f : 196.0f, bLand) * relief;
+				r = Mth.lerp(polar, r, 236.0f);
+				g = Mth.lerp(polar, g, 245.0f);
+				b = Mth.lerp(polar, b, 255.0f);
+				surfImg.setPixelRGBA(px, py, abgr(Mth.clamp(Math.round(r), 0, 255), Mth.clamp(Math.round(g), 0, 255), Mth.clamp(Math.round(b), 0, 255), 255));
+
+				int[] cRgba = shadeCloudTexel(ExoplanetRoute.SANCTUARY, x, y, z);
+				cloudImg.setPixelRGBA(px, py, abgr(cRgba[0], cRgba[1], cRgba[2], scorched ? Math.round(cRgba[3] * 0.55f) : cRgba[3]));
+			}
+		}
+		DynamicTexture surfDyn = new DynamicTexture(surfImg);
+		surfDyn.setFilter(true, false);
+		DynamicTexture cloudDyn = new DynamicTexture(cloudImg);
+		cloudDyn.setFilter(true, false);
+		String tag = scorched ? "earth_scorched" : "earth_lush";
+		ResourceLocation surfId = GalacticPurpose.id("dynamic/" + tag + "_surface");
+		ResourceLocation cloudId = GalacticPurpose.id("dynamic/" + tag + "_clouds");
+		Minecraft.getInstance().getTextureManager().register(surfId, surfDyn);
+		Minecraft.getInstance().getTextureManager().register(cloudId, cloudDyn);
+		return new PlanetTextures(surfId, cloudId);
 	}
 
 	private static PlanetTextures buildAndRegister(ExoplanetRoute route) {

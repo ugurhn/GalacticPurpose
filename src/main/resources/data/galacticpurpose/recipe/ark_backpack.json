@@ -1,0 +1,19 @@
+{
+  "type": "galacticpurpose:backpack_upgrade",
+  "pattern": [
+    "TQT",
+    "ACA",
+    "TKT"
+  ],
+  "key": {
+    "T": { "item": "galacticpurpose:ark_titanium_ingot" },
+    "Q": { "item": "galacticpurpose:quantum_crystal" },
+    "A": { "item": "galacticpurpose:aetherium_crystal" },
+    "C": { "item": "galacticpurpose:cargo_backpack" },
+    "K": { "item": "galacticpurpose:ark_energy_cell" }
+  },
+  "result": {
+    "id": "galacticpurpose:ark_backpack",
+    "count": 1
+  }
+}

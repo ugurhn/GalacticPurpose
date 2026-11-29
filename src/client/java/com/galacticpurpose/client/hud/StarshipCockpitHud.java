@@ -3,7 +3,9 @@ package com.galacticpurpose.client.hud;
 import com.galacticpurpose.entity.InterstellarShipEntity;
 import com.galacticpurpose.entity.StarshipSeatEntity;
 import com.galacticpurpose.network.StarshipActionPayload;
+import com.galacticpurpose.network.StarshipInputPayload;
 import com.galacticpurpose.ship.StarshipFlightPhysics;
+import com.galacticpurpose.ship.StarshipManualFlightPhysics;
 import com.galacticpurpose.wormhole.WormholeLinkCalculator;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
@@ -28,11 +30,20 @@ import java.util.List;
  */
 public final class StarshipCockpitHud {
 	private static KeyMapping keyShipAction;
-	private static boolean prevKeySpace = false;
+	private static KeyMapping keyShipVector;
+	private static KeyMapping keyShipGear;
+	private static KeyMapping keyShipCutThrottle;
+	private static KeyMapping keyShipHover;
+	private static KeyMapping keyOpenBackpack;
 	private static boolean prevKeyG = false;
 	private static boolean prevKeyI = false;
-	private static long lastSpaceTapMs = 0L;
+	private static boolean prevKeyV = false;
+	private static boolean prevKeyL = false;
+	private static boolean prevKeyX = false;
+	private static boolean prevKeyR = false;
 	private static boolean wasRidingShip = false;
+	private static boolean trackingManualYaw = false;
+	private static float prevManualShipYaw = 0.0f;
 	private static CameraType cameraBeforeBoarding = CameraType.FIRST_PERSON;
 
 	private StarshipCockpitHud() {
@@ -45,14 +56,48 @@ public final class StarshipCockpitHud {
 			GLFW.GLFW_KEY_G,
 			"key.categories.galacticpurpose"
 		));
+		keyShipVector = KeyBindingHelper.registerKeyBinding(new KeyMapping(
+			"key.galacticpurpose.ship_vector",
+			InputConstants.Type.KEYSYM,
+			GLFW.GLFW_KEY_V,
+			"key.categories.galacticpurpose"
+		));
+		keyShipGear = KeyBindingHelper.registerKeyBinding(new KeyMapping(
+			"key.galacticpurpose.ship_gear",
+			InputConstants.Type.KEYSYM,
+			GLFW.GLFW_KEY_L,
+			"key.categories.galacticpurpose"
+		));
+		keyShipCutThrottle = KeyBindingHelper.registerKeyBinding(new KeyMapping(
+			"key.galacticpurpose.ship_cut_throttle",
+			InputConstants.Type.KEYSYM,
+			GLFW.GLFW_KEY_X,
+			"key.categories.galacticpurpose"
+		));
+		keyShipHover = KeyBindingHelper.registerKeyBinding(new KeyMapping(
+			"key.galacticpurpose.ship_hover",
+			InputConstants.Type.KEYSYM,
+			GLFW.GLFW_KEY_R,
+			"key.categories.galacticpurpose"
+		));
+		keyOpenBackpack = KeyBindingHelper.registerKeyBinding(new KeyMapping(
+			"key.galacticpurpose.open_backpack",
+			InputConstants.Type.KEYSYM,
+			GLFW.GLFW_KEY_B,
+			"key.categories.galacticpurpose"
+		));
 	}
 
 	public static void tickInput(Minecraft mc) {
 		if (mc.player == null) {
 			wasRidingShip = false;
-			prevKeySpace = false;
+			trackingManualYaw = false;
 			prevKeyG = false;
 			prevKeyI = false;
+			prevKeyV = false;
+			prevKeyL = false;
+			prevKeyX = false;
+			prevKeyR = false;
 			return;
 		}
 
@@ -68,56 +113,121 @@ public final class StarshipCockpitHud {
 		}
 		wasRidingShip = ridingShipNow;
 
+		// Smoothly carry player view yaw along curved banked turns while keeping 100% free mouse look!
+		if (mc.player.getVehicle() instanceof InterstellarShipEntity ship
+			&& ship.shipMode() == InterstellarShipEntity.MODE_MANUAL_FLIGHT) {
+			float curYaw = ship.getYRot();
+			if (trackingManualYaw) {
+				float dYaw = Mth.wrapDegrees(curYaw - prevManualShipYaw);
+				if (Math.abs(dYaw) > 0.001f && Math.abs(dYaw) < 45.0f) {
+					mc.player.setYRot(mc.player.getYRot() + dYaw);
+					mc.player.yRotO += dYaw;
+				}
+			}
+			prevManualShipYaw = curYaw;
+			trackingManualYaw = true;
+		} else {
+			trackingManualYaw = false;
+		}
+
 		if (mc.screen != null) {
-			prevKeySpace = false;
 			prevKeyG = false;
 			prevKeyI = false;
-			if (keyShipAction != null) {
-				while (keyShipAction.consumeClick()) {}
-			}
+			prevKeyV = false;
+			prevKeyL = false;
+			prevKeyX = false;
+			prevKeyR = false;
+			consumeMapping(keyShipAction);
+			consumeMapping(keyShipVector);
+			consumeMapping(keyShipGear);
+			consumeMapping(keyShipCutThrottle);
+			consumeMapping(keyShipHover);
+			consumeMapping(keyOpenBackpack);
 			return;
+		}
+		if (consumeMapping(keyOpenBackpack)) {
+			ClientPlayNetworking.send(com.galacticpurpose.network.OpenBackpackPayload.INSTANCE);
 		}
 		long win = mc.getWindow().getWindow();
 		boolean keySpace = InputConstants.isKeyDown(win, GLFW.GLFW_KEY_SPACE);
+		boolean keyCtrl = InputConstants.isKeyDown(win, GLFW.GLFW_KEY_LEFT_CONTROL);
+		boolean keyW = InputConstants.isKeyDown(win, GLFW.GLFW_KEY_W);
+		boolean keyS = InputConstants.isKeyDown(win, GLFW.GLFW_KEY_S);
+		boolean keyA = InputConstants.isKeyDown(win, GLFW.GLFW_KEY_A);
+		boolean keyD = InputConstants.isKeyDown(win, GLFW.GLFW_KEY_D);
+		boolean keyQ = InputConstants.isKeyDown(win, GLFW.GLFW_KEY_Q);
+		boolean keyE = InputConstants.isKeyDown(win, GLFW.GLFW_KEY_E);
 		boolean keyGDown = InputConstants.isKeyDown(win, GLFW.GLFW_KEY_G);
 		boolean keyI = InputConstants.isKeyDown(win, GLFW.GLFW_KEY_I);
+		boolean keyVDown = InputConstants.isKeyDown(win, GLFW.GLFW_KEY_V);
+		boolean keyLDown = InputConstants.isKeyDown(win, GLFW.GLFW_KEY_L);
+		boolean keyXDown = InputConstants.isKeyDown(win, GLFW.GLFW_KEY_X);
+		boolean keyRDown = InputConstants.isKeyDown(win, GLFW.GLFW_KEY_R);
 
-		boolean clickedG = false;
-		if (keyShipAction != null) {
-			while (keyShipAction.consumeClick()) {
-				clickedG = true;
-			}
-		}
-		if (keyGDown && !prevKeyG) {
-			clickedG = true;
-		}
+		boolean clickedG = consumeMapping(keyShipAction) || (keyGDown && !prevKeyG);
+		boolean clickedV = consumeMapping(keyShipVector) || (keyVDown && !prevKeyV);
+		boolean clickedL = consumeMapping(keyShipGear) || (keyLDown && !prevKeyL);
+		boolean clickedX = consumeMapping(keyShipCutThrottle) || (keyXDown && !prevKeyX);
+		boolean clickedR = consumeMapping(keyShipHover) || (keyRDown && !prevKeyR);
 
 		if (ClientOrbitalTransitState.inTransit()) {
 			if (clickedG) {
 				ClientPlayNetworking.send(new StarshipActionPayload(StarshipActionPayload.ACTION_ENGAGE_AUTO_LAND_OR_ENTER));
 			}
 		} else if (mc.player.getVehicle() instanceof InterstellarShipEntity ship) {
-			if (keySpace && !prevKeySpace && ship.shipMode() == InterstellarShipEntity.MODE_PARKED) {
-				long now = System.currentTimeMillis();
-				if (now - lastSpaceTapMs <= 450L) {
-					lastSpaceTapMs = 0L;
-					ClientPlayNetworking.send(new StarshipActionPayload(StarshipActionPayload.ACTION_IGNITE_ORBITAL_LAUNCH));
-				} else {
-					lastSpaceTapMs = now;
-				}
-			}
-			if (clickedG && ship.shipMode() == InterstellarShipEntity.MODE_PARKED) {
-				lastSpaceTapMs = 0L;
-				ClientPlayNetworking.send(new StarshipActionPayload(StarshipActionPayload.ACTION_IGNITE_ORBITAL_LAUNCH));
-			}
+			boolean isPilot = ship.getFirstPassenger() == mc.player;
+			int mode = ship.shipMode();
 			if (keyI && !prevKeyI) {
 				ClientPlayNetworking.send(new StarshipActionPayload(StarshipActionPayload.ACTION_OPEN_CARGO));
 			}
+			if (isPilot) {
+				if (clickedG) {
+					if (mode == InterstellarShipEntity.MODE_PARKED) {
+						ClientPlayNetworking.send(new StarshipActionPayload(StarshipActionPayload.ACTION_IGNITE_ORBITAL_LAUNCH));
+					} else if (mode == InterstellarShipEntity.MODE_MANUAL_FLIGHT) {
+						ClientPlayNetworking.send(new StarshipActionPayload(StarshipActionPayload.ACTION_ENGAGE_MANUAL_AUTO_LAND));
+					}
+				}
+				if (clickedV && (mode == InterstellarShipEntity.MODE_MANUAL_FLIGHT || mode == InterstellarShipEntity.MODE_PARKED)) {
+					ClientPlayNetworking.send(new StarshipActionPayload(StarshipActionPayload.ACTION_TOGGLE_VECTOR_MODE));
+				}
+				if (clickedR && mode == InterstellarShipEntity.MODE_MANUAL_FLIGHT) {
+					ClientPlayNetworking.send(new StarshipActionPayload(StarshipActionPayload.ACTION_TOGGLE_HOVER_MODE));
+				}
+				if (clickedL && (mode == InterstellarShipEntity.MODE_MANUAL_FLIGHT || mode == InterstellarShipEntity.MODE_PARKED)) {
+					ClientPlayNetworking.send(new StarshipActionPayload(StarshipActionPayload.ACTION_TOGGLE_LANDING_GEAR));
+				}
+				if (clickedX && mode == InterstellarShipEntity.MODE_MANUAL_FLIGHT) {
+					ClientPlayNetworking.send(new StarshipActionPayload(StarshipActionPayload.ACTION_CUT_THROTTLE));
+				}
+
+				// Send continuous physical flight control inputs during Manual Flight (or when opening throttle from PARKED!)
+				float pitchIn = (keyS ? 1.0f : 0.0f) - (keyW ? 1.0f : 0.0f);
+				float rollIn = (keyD ? 1.0f : 0.0f) - (keyA ? 1.0f : 0.0f);
+				float yawRcsIn = (keyE ? 1.0f : 0.0f) - (keyQ ? 1.0f : 0.0f);
+				float thrDelta = (keySpace ? 1.0f : 0.0f) - (keyCtrl ? 1.0f : 0.0f);
+				if (mode == InterstellarShipEntity.MODE_MANUAL_FLIGHT || (mode == InterstellarShipEntity.MODE_PARKED && thrDelta > 0.1f)) {
+					ClientPlayNetworking.send(new StarshipInputPayload(pitchIn, rollIn, yawRcsIn, thrDelta));
+				}
+			}
 		}
 
-		prevKeySpace = keySpace;
 		prevKeyG = keyGDown;
 		prevKeyI = keyI;
+		prevKeyV = keyVDown;
+		prevKeyL = keyLDown;
+		prevKeyX = keyXDown;
+		prevKeyR = keyRDown;
+	}
+
+	private static boolean consumeMapping(KeyMapping mapping) {
+		boolean clicked = false;
+		if (mapping != null) {
+			while (mapping.consumeClick()) {
+				clicked = true;
+			}
+		}
+		return clicked;
 	}
 
 	public static void render(GuiGraphics g, DeltaTracker deltaTracker) {
@@ -129,7 +239,7 @@ public final class StarshipCockpitHud {
 		int sh = mc.getWindow().getGuiScaledHeight();
 
 		if (ClientOrbitalTransitState.inTransit()) {
-			renderOrbitalBridgeHud(mc, g, sw);
+			renderOrbitalBridgeHud(mc, g, sw, sh);
 			renderTransitFadeOverlay(g, sw, sh);
 			return;
 		}
@@ -140,19 +250,30 @@ public final class StarshipCockpitHud {
 	}
 
 	private static void renderTransitFadeOverlay(GuiGraphics g, int sw, int sh) {
+		com.galacticpurpose.wormhole.ExoplanetRoute route = ClientOrbitalTransitState.route();
 		if (ClientOrbitalTransitState.inTransit() && ClientOrbitalTransitState.reentryActive()) {
 			float e = ClientOrbitalTransitState.entryProgress();
 			boolean returning = ClientOrbitalTransitState.returning();
 			float glowAlpha = Mth.clamp((e - 0.05f) / 0.35f, 0.0f, 1.0f) * 0.45f;
 			if (glowAlpha > 0.01f) {
-				int glowRgb = returning ? 0x38BDF8 : 0xF97316;
+				int glowRgb = returning ? 0x38BDF8 : switch (route) {
+					case PELAGIA_9 -> 0x0EA5E9;
+					case NYX_0 -> 0xA855F7;
+					case SANCTUARY -> 0x34D399;
+					default -> 0xF97316;
+				};
 				int aGlow = Math.round(glowAlpha * 255.0f);
 				g.fill(0, 0, sw, sh, (aGlow << 24) | glowRgb);
 			}
 			float darkAlpha = Mth.clamp((e - 0.24f) / 0.44f, 0.0f, 1.0f);
 			if (darkAlpha > 0.01f) {
 				int aDark = Math.round(darkAlpha * 255.0f);
-				int darkRgb = returning ? 0x050916 : 0x090405;
+				int darkRgb = returning ? 0x050916 : switch (route) {
+					case PELAGIA_9 -> 0x03111E;
+					case NYX_0 -> 0x0B0516;
+					case SANCTUARY -> 0x04140D;
+					default -> 0x090405;
+				};
 				g.fill(0, 0, sw, sh, (aDark << 24) | darkRgb);
 			}
 			return;
@@ -160,17 +281,63 @@ public final class StarshipCockpitHud {
 		float fadeOut = ClientOrbitalTransitState.postArrivalFadeOutAlpha();
 		if (fadeOut > 0.01f) {
 			int aDark = Math.round(fadeOut * 255.0f);
-			int darkRgb = ClientOrbitalTransitState.arrivalFadeIsWarm() ? 0x090405 : 0x050916;
+			int darkRgb = !ClientOrbitalTransitState.arrivalFadeIsWarm() ? 0x050916 : switch (route) {
+				case PELAGIA_9 -> 0x03111E;
+				case NYX_0 -> 0x0B0516;
+				case SANCTUARY -> 0x04140D;
+				default -> 0x090405;
+			};
 			g.fill(0, 0, sw, sh, (aDark << 24) | darkRgb);
 		}
 	}
 
-	private static void renderOrbitalBridgeHud(Minecraft mc, GuiGraphics g, int sw) {
+	private static void renderOrbitalBridgeHud(Minecraft mc, GuiGraphics g, int sw, int sh) {
 		boolean returning = ClientOrbitalTransitState.returning();
 		boolean reentry = ClientOrbitalTransitState.reentryActive();
 		float prog = ClientOrbitalTransitState.approachProgress();
 		int phase = ClientOrbitalTransitState.cruisePhase();
 		int remSec = ClientOrbitalTransitState.remainingSeconds();
+		com.galacticpurpose.stellar.StellarVantageMode vantage = ClientOrbitalTransitState.vantageMode();
+
+		if (vantage != com.galacticpurpose.stellar.StellarVantageMode.NONE) {
+			boolean warping = !ClientOrbitalTransitState.arrived();
+			String stationName = Component.translatable(
+				vantage == com.galacticpurpose.stellar.StellarVantageMode.DEEP_VOID_VANTAGE
+					? "hud.galacticpurpose.vantage_deep_void"
+					: "hud.galacticpurpose.vantage_earth_orbit"
+			).getString();
+			boolean evActive = ClientStellarState.isEventActive();
+			float evProg = ClientStellarState.eventProgress();
+			String stageLabel = Component.translatable("hud.galacticpurpose.stellar_stage_" + ClientStellarState.stage().name().toLowerCase()).getString();
+			String line1 = warping
+				? stationName + " · WORMHOLE WARP (" + Math.max(1, ClientOrbitalTransitState.remainingSeconds()) + "s)"
+				: (evActive ? stationName + " · " + Math.round(evProg * 100.0f) + "%" : stationName + " · " + stageLabel);
+			String line2 = reentry
+				? Component.translatable("hud.galacticpurpose.orbital_entering_banner").getString()
+				: (warping
+					? Component.translatable("hud.galacticpurpose.vantage_warping_hint").getString()
+					: (evActive
+						? Component.translatable(ClientStellarState.eventKind() == 1
+							? "hud.galacticpurpose.vantage_swallow_live"
+							: "hud.galacticpurpose.vantage_genesis_live").getString()
+						: Component.translatable(vantage == com.galacticpurpose.stellar.StellarVantageMode.EARTH_ORBIT_GENESIS
+							? "hud.galacticpurpose.vantage_earth_return_hint"
+							: "hud.galacticpurpose.vantage_return_hint").getString()));
+			int w = Math.max(320, Math.max(mc.font.width(line1), mc.font.width(line2)) + 24);
+			int x = (sw - w) / 2;
+			int y = 6;
+			g.fill(x, y, x + w, y + 40, 0xD2080E1A);
+			g.renderOutline(x, y, w, 40, warping ? 0xFFA855F7 : (evActive ? 0xFFF43F5E : 0xFF38BDF8));
+			g.drawCenteredString(mc.font, line1, sw / 2, y + 5, 0xFF7DD3FC);
+			float barRatio = reentry ? ClientOrbitalTransitState.entryProgress() : (warping ? ClientOrbitalTransitState.approachProgress() : (evActive ? evProg : 1.0f));
+			int barW = w - 24;
+			g.fill(x + 12, y + 17, x + 12 + barW, y + 22, 0xFF172338);
+			g.fill(x + 12, y + 17, x + 12 + Math.round(barW * Mth.clamp(barRatio, 0.0f, 1.0f)), y + 22,
+				warping ? 0xFFA855F7 : (evActive ? 0xFFF43F5E : 0xFF22D3EE));
+			g.drawCenteredString(mc.font, line2, sw / 2, y + 26,
+				warping ? 0xFFE9D5FF : (evActive ? 0xFFFDA4AF : 0xFF4ADE80));
+			return;
+		}
 
 		String dest = returning
 			? Component.translatable("hud.galacticpurpose.origin_wormhole").getString()
@@ -243,7 +410,7 @@ public final class StarshipCockpitHud {
 					: "hud.galacticpurpose.fc_action_engage_descent").getString()
 				: Component.translatable("hud.galacticpurpose.fc_action_cruise_locked", remSec).getString());
 		renderFlightComputerCard(
-			mc, g, sw,
+			mc, g, sw, sh,
 			Component.translatable(statusDescKey).getString(),
 			new String[]{
 				Component.translatable("hud.galacticpurpose.fc_stat_target", dest).getString(),
@@ -265,9 +432,9 @@ public final class StarshipCockpitHud {
 
 		if (mode == InterstellarShipEntity.MODE_ORBITAL_ASCENT) {
 			StarshipFlightPhysics.AscentReading reading = StarshipFlightPhysics.computeAscentProfile(ship.syncedAscentTicks());
-			int darkAlpha = Math.round(reading.skyDarkness() * 125.0f);
+			int darkAlpha = Math.round(reading.skyDarkness() * 135.0f);
 			if (darkAlpha > 2) {
-				g.fill(0, 0, sw, sh / 2, (darkAlpha << 24) | 0x02040C);
+				g.fillGradient(0, 0, sw, (sh * 2) / 3, (darkAlpha << 24) | 0x02040C, 0x0002040C);
 			}
 		}
 
@@ -344,23 +511,88 @@ public final class StarshipCockpitHud {
 				Component.translatable("hud.galacticpurpose.fc_stat_agl", Math.round(ship.groundAltitude())).getString(),
 				Component.translatable("hud.galacticpurpose.fc_stat_fuel", ship.fuelUnits()).getString()
 			};
+		} else if (mode == InterstellarShipEntity.MODE_MANUAL_FLIGHT) {
+			double vSpdMs = ship.getDeltaMovement().y * 20.0;
+			int thrPct = Math.round(ship.throttle() * 100.0f);
+			String vecTag = ship.isHoverModeSynced() ? "HOVER" : (ship.isVtolModeSynced() ? "VTOL" : "JET");
+			double burnRateTop = StarshipManualFlightPhysics.computeFuelBurnRatePerSec(ship.thrustVisual(), ship.isVtolModeSynced());
+			modeStr = Component.translatable("hud.galacticpurpose.mode_manual_flight").getString()
+				+ " · " + vecTag
+				+ String.format(" · %.0f m/s · V/S %+.1f · %dm AGL · %d (-%.1f/s)",
+					spdMs, vSpdMs, Math.round(ship.groundAltitude()), ship.fuelUnits(), burnRateTop);
+			line2 = Component.translatable("hud.galacticpurpose.manual_controls_strip").getString();
+			barColor = ship.isStallingSynced() || ship.isFlameoutSynced()
+				? 0xFFEF4444
+				: (ship.isHoverModeSynced() ? 0xFF22C55E : (ship.isVtolModeSynced() ? 0xFF38BDF8 : 0xFFF59E0B));
+			var env = mc.level != null
+				? StarshipManualFlightPhysics.PlanetFlightProfile.forDimension(mc.level.dimension().location())
+				: StarshipManualFlightPhysics.PlanetFlightProfile.EARTH;
+			int hoverPct = Mth.clamp(
+				Math.round((float) ((StarshipManualFlightPhysics.BASE_GRAVITY_PER_TICK * env.gravityG())
+					/ StarshipManualFlightPhysics.MAX_THRUST_ACCEL * 100.0)),
+				10, 99
+			);
+			String atmoStr = env.atmosphereDensity() < 0.05
+				? Component.translatable("hud.galacticpurpose.manual_atmo_vacuum").getString()
+				: String.format("%.2fg", env.gravityG());
+			fcDesc = Component.translatable("hud.galacticpurpose.fc_ship_manual_desc").getString();
+			fcAction = Component.translatable(ship.hullIntegrity() < 35.0f
+				? "hud.galacticpurpose.fc_action_manual_repair"
+				: "hud.galacticpurpose.fc_action_manual_fly"
+			).getString();
+			double burnRate = StarshipManualFlightPhysics.computeFuelBurnRatePerSec(ship.thrustVisual(), ship.isVtolModeSynced());
+			String burnTag = burnRate > 0.05 ? String.format(" (-%.1f/s)", burnRate) : " (0/s)";
+			fcStats = new String[]{
+				Component.translatable("hud.galacticpurpose.fc_stat_throttle", thrPct, hoverPct).getString(),
+				Component.translatable("hud.galacticpurpose.fc_stat_vector", Math.round(ship.syncedVectorAngle()), vecTag).getString(),
+				Component.translatable("hud.galacticpurpose.fc_stat_hull", Math.round(ship.hullIntegrity())).getString(),
+				Component.translatable("hud.galacticpurpose.fc_stat_env", atmoStr).getString(),
+				Component.translatable("hud.galacticpurpose.fc_stat_fuel", ship.fuelUnits() + burnTag).getString()
+			};
 		} else {
 			modeStr = Component.translatable("hud.galacticpurpose.mode_parked").getString()
-				+ " · Y:" + Mth.floor(ship.getY()) + " · Fuel:" + ship.fuelUnits();
-			boolean awaitingSecondTap = (System.currentTimeMillis() - lastSpaceTapMs) <= 450L;
-			line2 = awaitingSecondTap
-				? Component.translatable("hud.galacticpurpose.confirm_space_ignition").getString()
-				: Component.translatable("hud.galacticpurpose.cockpit_controls").getString();
-			fcDesc = Component.translatable("hud.galacticpurpose.fc_ship_parked_desc").getString();
+				+ " · Y:" + Mth.floor(ship.getY()) + " · Fuel:" + ship.fuelUnits()
+				+ (ship.hullIntegrity() < 99.5f ? " · Hull:" + Math.round(ship.hullIntegrity()) + "%" : "");
+			line2 = Component.translatable("hud.galacticpurpose.cockpit_controls").getString();
+			boolean onOverworld = ClientClimateState.isActiveInDimension();
+			boolean onMars = ClientMarsState.isActiveInDimension();
+			if (onOverworld) {
+				fcDesc = Component.translatable("hud.galacticpurpose.fc_ship_parked_earth").getString();
+				fcStats = new String[]{
+					Component.translatable("hud.galacticpurpose.fc_stat_route_mars").getString(),
+					Component.translatable("hud.galacticpurpose.fc_stat_hull", Math.round(ship.hullIntegrity())).getString(),
+					Component.translatable("hud.galacticpurpose.fc_stat_fuel", ship.fuelUnits()).getString()
+				};
+			} else if (onMars) {
+				fcDesc = Component.translatable("hud.galacticpurpose.fc_ship_parked_mars").getString();
+				fcStats = new String[]{
+					Component.translatable("hud.galacticpurpose.fc_stat_route_mars_flex").getString(),
+					Component.translatable("hud.galacticpurpose.fc_stat_hull", Math.round(ship.hullIntegrity())).getString(),
+					Component.translatable("hud.galacticpurpose.fc_stat_fuel", ship.fuelUnits()).getString()
+				};
+			} else {
+				fcDesc = Component.translatable("hud.galacticpurpose.fc_ship_parked_desc").getString();
+				fcStats = new String[]{
+					Component.translatable("hud.galacticpurpose.fc_stat_hull", Math.round(ship.hullIntegrity())).getString(),
+					Component.translatable("hud.galacticpurpose.fc_stat_fuel", ship.fuelUnits()).getString(),
+					Component.translatable("hud.galacticpurpose.fc_stat_link", link.name()).getString()
+				};
+			}
 			fcAction = Component.translatable("hud.galacticpurpose.fc_action_launch").getString();
-			fcStats = new String[]{
-				Component.translatable("hud.galacticpurpose.fc_stat_fuel", ship.fuelUnits()).getString(),
-				Component.translatable("hud.galacticpurpose.fc_stat_link", link.name()).getString(),
-				Component.translatable("hud.galacticpurpose.fc_stat_gravity_zero").getString()
-			};
 		}
 
-		if (mode != InterstellarShipEntity.MODE_PARKED) {
+		boolean isPilot = ship.getFirstPassenger() == mc.player;
+		int crewCount = ship.getPassengers().size();
+		if (crewCount > 1) {
+			modeStr = modeStr + " · " + Component.translatable("hud.galacticpurpose.crew_badge", crewCount, InterstellarShipEntity.MAX_PASSENGERS).getString();
+		}
+		if (!isPilot && (mode == InterstellarShipEntity.MODE_PARKED || mode == InterstellarShipEntity.MODE_MANUAL_FLIGHT)) {
+			line2 = Component.translatable("hud.galacticpurpose.passenger_controls_hint").getString();
+		}
+
+		if (mode == InterstellarShipEntity.MODE_MANUAL_FLIGHT) {
+			renderManualFlightInstruments(mc, g, ship, sw, sh);
+		} else if (mode != InterstellarShipEntity.MODE_PARKED) {
 			renderVerticalOrbitGauge(mc, g, ship, sw, sh);
 		}
 
@@ -394,19 +626,18 @@ public final class StarshipCockpitHud {
 			g.drawCenteredString(mc.font, line2, sw / 2, y + 21, 0xFFFACC15);
 		}
 
-		renderFlightComputerCard(mc, g, sw, fcDesc, fcStats, fcAction, signalLost ? 0xFFEF4444 : barColor);
+		renderFlightComputerCard(mc, g, sw, sh, fcDesc, fcStats, fcAction, signalLost ? 0xFFEF4444 : barColor);
 	}
 
 	/**
 	 * Compact Right-Side Mission Flight Computer Panel giving clear plain-language status, live telemetry, and next action!
 	 */
 	private static void renderFlightComputerCard(
-		Minecraft mc, GuiGraphics g, int sw,
+		Minecraft mc, GuiGraphics g, int sw, int sh,
 		String statusDesc, String[] stats, String nextAction, int accentColor
 	) {
 		int cardW = 166;
 		int x = sw - cardW - 8;
-		int y = 56;
 		int innerW = cardW - 12;
 
 		List<FormattedCharSequence> descLines = mc.font.split(Component.literal(statusDesc), innerW);
@@ -416,6 +647,10 @@ public final class StarshipCockpitHud {
 		int statsH = stats.length * 10;
 		int actH = Math.min(actLines.size(), 3) * 9;
 		int cardH = 18 + descH + 6 + statsH + 8 + actH + 8;
+
+		int marsBottom = MarsHudOverlay.computeCurrentBottomY(mc);
+		int baseY = marsBottom > 0 ? (marsBottom + 6) : 56;
+		int y = Math.min(baseY, Math.max(8, sh - cardH - 6));
 
 		g.fill(x, y, x + cardW, y + cardH, 0xC8070D18);
 		g.renderOutline(x, y, cardW, cardH, accentColor);
@@ -536,7 +771,7 @@ public final class StarshipCockpitHud {
 		g.fill(cx - 3, shipY - 1, cx + 4, shipY + 3, 0xFFCBD5E1);
 		g.fill(cx - 5, shipY + 1, cx + 6, shipY + 3, 0xFF38BDF8);
 		g.fill(cx - 1, shipY - 3, cx + 2, shipY - 1, 0xFF0284C7);
-		if (ship.thrustVisual() > 0.05f && (mc.gui.getGuiTicks() % 2 == 0 || true)) {
+		if (ship.thrustVisual() > 0.05f && (mc.gui.getGuiTicks() % 2 == 0)) {
 			int flameColor = mode == InterstellarShipEntity.MODE_AUTO_DESCENT ? 0xFFFACC15 : 0xFFF97316;
 			g.fill(cx - 2, shipY + 3, cx + 3, shipY + 6, flameColor);
 			g.fill(cx - 1, shipY + 6, cx + 2, shipY + 8, 0xFFFFFFFF);
@@ -546,5 +781,121 @@ public final class StarshipCockpitHud {
 			? Math.round(ship.groundAltitude()) + "m"
 			: Math.round(progress * 100.0f) + "%";
 		g.drawCenteredString(mc.font, pctLabel, cx, gy + gh - 10, 0xFFE2E8F0);
+	}
+
+	/**
+	 * Glass-cockpit Manual Flight Instruments:
+	 * - Live tilting Artificial Horizon (Pitch + Roll attitude indicator)
+	 * - Throttle Lever % bar, Vector Nozzle angle (VTOL 90° <-> JET 0°), Gear & Hull Integrity bars
+	 * - Flashing Master Caution annunciators (STALL, FLAMEOUT, SINK RATE, LOW HULL)
+	 */
+	private static void renderManualFlightInstruments(Minecraft mc, GuiGraphics g, InterstellarShipEntity ship, int sw, int sh) {
+		int panelX = 10;
+		int panelW = 114;
+		int panelH = 98;
+		int panelY = Math.max(54, (sh - panelH) / 2);
+
+		g.fill(panelX, panelY, panelX + panelW, panelY + panelH, 0xCC060C18);
+		g.renderOutline(panelX, panelY, panelW, panelH, 0xFF38BDF8);
+
+		// 1. Artificial Horizon (56x56 pixel scan-rendered live pitch/roll attitude globe!)
+		int hx = panelX + 6;
+		int hy = panelY + 6;
+		int hs = 56;
+		float pitch = ship.pitchDeg();
+		float rollRad = (float) Math.toRadians(ship.rollDeg());
+		float cosR = Mth.cos(rollRad);
+		float sinR = Mth.sin(rollRad);
+		float pitchPx = Mth.clamp(pitch * 0.52f, -24.0f, 24.0f);
+		float half = hs * 0.5f;
+
+		for (int sy = 0; sy < hs; sy += 2) {
+			float dy = (sy + 1) - half;
+			for (int sx = 0; sx < hs; sx += 2) {
+				float dx = (sx + 1) - half;
+				// Rotate screen point by -roll so horizon tilts opposite to aircraft right bank!
+				float rotY = dx * sinR + dy * cosR - pitchPx;
+				int col;
+				if (Math.abs(rotY) < 1.3f) {
+					col = 0xFFE0F2FE; // Crisp bright artificial horizon line
+				} else if (rotY < 0.0f) {
+					col = 0xFF0C4A6E; // Sky hemisphere
+				} else {
+					col = 0xFF3F2312; // Ground hemisphere
+				}
+				g.fill(hx + sx, hy + sy, hx + sx + 2, hy + sy + 2, col);
+			}
+		}
+		g.renderOutline(hx, hy, hs, hs, 0xFF7DD3FC);
+		// Fixed yellow central aircraft boresight reticle (- v -)
+		int hcx = hx + hs / 2;
+		int hcy = hy + hs / 2;
+		g.fill(hcx - 12, hcy, hcx - 4, hcy + 2, 0xFFFACC15);
+		g.fill(hcx + 5, hcy, hcx + 13, hcy + 2, 0xFFFACC15);
+		g.fill(hcx - 1, hcy, hcx + 2, hcy + 3, 0xFFFACC15);
+
+		// Attitude numeric readout below horizon
+		g.drawString(mc.font, String.format("P:%+d° R:%+d°", Math.round(pitch), Math.round(ship.rollDeg())),
+			hx, hy + hs + 4, 0xFFCBD5E1, false);
+
+		// 2. Vertical Throttle Bar & Nozzle/Gear/Hull status stack on right side of panel
+		int tx = hx + hs + 6;
+		int ty = hy;
+		int th = 56;
+		int tw = 10;
+		g.fill(tx, ty, tx + tw, ty + th, 0xFF0F172A);
+		g.renderOutline(tx, ty, tw, th, 0xFF475569);
+		int thrFill = Math.round((th - 2) * Mth.clamp(ship.throttle(), 0.0f, 1.0f));
+		int thrCol = ship.isFlameoutSynced() ? 0xFFEF4444 : (ship.throttle() > 0.85f ? 0xFFF97316 : 0xFF22D3EE);
+		if (thrFill > 0) {
+			g.fill(tx + 1, ty + th - 1 - thrFill, tx + tw - 1, ty + th - 1, thrCol);
+		}
+		g.drawString(mc.font, "T", tx + 2, ty + th + 4, 0xFF7DD3FC, false);
+
+		// Compact right column indicators (THR%, HVR/VTOL/JET, VEC°, GEAR, HULL%)
+		int ix = tx + tw + 4;
+		g.drawString(mc.font, Math.round(ship.throttle() * 100.0f) + "%", ix, ty + 1, thrCol, false);
+		String modeBadge = ship.isHoverModeSynced() ? "HVR" : (ship.isVtolModeSynced() ? "VTOL" : "JET");
+		int modeBadgeCol = ship.isHoverModeSynced() ? 0xFF4ADE80 : (ship.isVtolModeSynced() ? 0xFF38BDF8 : 0xFFF59E0B);
+		g.drawString(mc.font, modeBadge, ix, ty + 14, modeBadgeCol, false);
+		g.drawString(mc.font, Math.round(ship.syncedVectorAngle()) + "°", ix, ty + 24, 0xFF94A3B8, false);
+		g.drawString(mc.font, ship.isGearDownSynced() ? "G:DN" : "G:UP", ix, ty + 37,
+			ship.isGearDownSynced() ? 0xFF4ADE80 : 0xFF94A3B8, false);
+		int hullInt = Math.round(ship.hullIntegrity());
+		int hullCol = hullInt >= 65 ? 0xFF4ADE80 : (hullInt >= 35 ? 0xFFFACC15 : 0xFFEF4444);
+		g.drawString(mc.font, "H:" + hullInt + "%", ix, ty + 48, hullCol, false);
+
+		// Bottom full-width Hull Integrity bar
+		int hbx = panelX + 6;
+		int hby = panelY + panelH - 12;
+		int hbw = panelW - 12;
+		g.fill(hbx, hby, hbx + hbw, hby + 5, 0xFF172338);
+		g.fill(hbx, hby, hbx + Math.round(hbw * Mth.clamp(ship.hullIntegrity() / 100.0f, 0.0f, 1.0f)), hby + 5, hullCol);
+
+		// 3. Flashing Master Caution Annunciators
+		boolean flash = ((mc.gui.getGuiTicks() / 6) % 2) == 0;
+		String warn = null;
+		int warnCol = 0xFFEF4444;
+		if (ship.isFlameoutSynced()) {
+			warn = Component.translatable("hud.galacticpurpose.warn_flameout").getString();
+			warnCol = 0xFFF97316;
+		} else if (ship.isStallingSynced()) {
+			warn = Component.translatable("hud.galacticpurpose.warn_stall").getString();
+			warnCol = 0xFFEF4444;
+		} else if (ship.isHighSinkSynced() && ship.groundAltitude() < 36.0f) {
+			warn = Component.translatable("hud.galacticpurpose.warn_sink_rate").getString();
+			warnCol = 0xFFF59E0B;
+		} else if (ship.hullIntegrity() < 35.0f) {
+			warn = Component.translatable("hud.galacticpurpose.warn_low_hull", hullInt).getString();
+			warnCol = 0xFFEF4444;
+		}
+		if (warn != null && flash) {
+			int ww = mc.font.width(warn) + 18;
+			int wx = (sw - ww) / 2;
+			int wy = 58;
+			g.fill(wx, wy, wx + ww, wy + 16, 0xD8260808);
+			g.renderOutline(wx, wy, ww, 16, warnCol);
+			g.drawCenteredString(mc.font, warn, sw / 2, wy + 4, warnCol);
+		}
 	}
 }

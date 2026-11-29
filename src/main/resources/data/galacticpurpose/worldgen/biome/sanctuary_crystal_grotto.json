@@ -1,0 +1,54 @@
+{
+  "carvers": {
+    "air": [
+      "galacticpurpose:planet_cave",
+      "galacticpurpose:planet_cave_deep",
+      "galacticpurpose:planet_canyon"
+    ]
+  },
+  "downfall": 0.7,
+  "effects": {
+    "fog_color": 5556168,
+    "sky_color": 7907327,
+    "water_color": 3133658,
+    "water_fog_color": 1203544,
+    "particle": {
+      "options": {
+        "type": "galacticpurpose:aether_mote"
+      },
+      "probability": 0.018
+    }
+  },
+  "features": [
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [
+      "galacticpurpose:ore_aetherium",
+      "galacticpurpose:ore_ark_titanium"
+    ],
+    [
+      "galacticpurpose:aether_lantern_grotto",
+      "galacticpurpose:sanctuary_blossom_grotto"
+    ],
+    [],
+    [],
+    []
+  ],
+  "has_precipitation": false,
+  "spawn_costs": {},
+  "spawners": {
+    "ambient": [],
+    "axolotls": [],
+    "creature": [],
+    "misc": [],
+    "monster": [],
+    "underground_water_creature": [],
+    "water_ambient": [],
+    "water_creature": []
+  },
+  "temperature": 0.75
+}

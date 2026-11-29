@@ -1,0 +1,53 @@
+{
+  "type": "minecraft:cave",
+  "config": {
+    "debug_settings": {
+      "air_state": {
+        "Name": "minecraft:air"
+      },
+      "barrier_state": {
+        "Name": "minecraft:glass"
+      },
+      "lava_state": {
+        "Name": "minecraft:orange_stained_glass"
+      },
+      "water_state": {
+        "Name": "minecraft:light_blue_stained_glass"
+      }
+    },
+    "floor_level": {
+      "type": "minecraft:uniform",
+      "min_inclusive": -1.0,
+      "max_exclusive": -0.45
+    },
+    "horizontal_radius_multiplier": {
+      "type": "minecraft:uniform",
+      "min_inclusive": 1.15,
+      "max_exclusive": 2.15
+    },
+    "lava_level": {
+      "above_bottom": 8
+    },
+    "probability": 0.14,
+    "replaceable": "#galacticpurpose:planet_carver_replaceables",
+    "vertical_radius_multiplier": {
+      "type": "minecraft:uniform",
+      "min_inclusive": 1.0,
+      "max_exclusive": 1.85
+    },
+    "y": {
+      "type": "minecraft:uniform",
+      "min_inclusive": {
+        "above_bottom": 8
+      },
+      "max_inclusive": {
+        "absolute": 52
+      }
+    },
+    "yScale": {
+      "type": "minecraft:uniform",
+      "min_inclusive": 0.35,
+      "max_exclusive": 1.0
+    }
+  }
+}

@@ -3,7 +3,9 @@ package com.galacticpurpose.exoplanet;
 import com.galacticpurpose.GalacticPurpose;
 import com.galacticpurpose.climate.OverworldHazardTicker;
 import com.galacticpurpose.config.ModConfig;
+import com.galacticpurpose.entity.InterstellarShipEntity;
 import com.galacticpurpose.item.PressureArmorItem;
+import com.galacticpurpose.item.SuitEnergyHelper;
 import com.galacticpurpose.item.ThermalArmorItem;
 import com.galacticpurpose.network.ExoplanetSyncPayload;
 import com.galacticpurpose.registry.ModDamageTypes;
@@ -38,7 +40,6 @@ public final class ExoplanetHazardTicker {
 	public static final ResourceLocation GRAVITY_MODIFIER_ID = GalacticPurpose.id("exoplanet_gravity");
 	public static final ResourceLocation SAFE_FALL_MODIFIER_ID = GalacticPurpose.id("exoplanet_safe_fall");
 	public static final ResourceLocation FALL_DAMAGE_MODIFIER_ID = GalacticPurpose.id("exoplanet_fall_damage");
-	private static final Set<String> DISCOVERED_LANDMARKS = new HashSet<>();
 
 	private ExoplanetHazardTicker() {
 	}
@@ -52,18 +53,18 @@ public final class ExoplanetHazardTicker {
 	}
 
 	private static void onWorldTick(ServerLevel level) {
-		if (level.getGameTime() % ModConfig.get().hazardCheckIntervalTicks() != 0L) {
-			return;
-		}
-
 		ResourceLocation dimId = level.dimension().location();
 		ExoplanetRoute route = ExoplanetRoute.fromDimensionId(dimId);
+		boolean intervalTick = (level.getGameTime() % ModConfig.get().hazardCheckIntervalTicks() == 0L);
 
 		for (ServerPlayer player : level.players()) {
-			if (player.isUnderWater() && PressureArmorItem.hasFullSuit(player)) {
-				applyPressureSuitDivingBuffs(player);
-			}
 			if (route == null) {
+				if (!intervalTick) {
+					continue;
+				}
+				if (player.isUnderWater() && PressureArmorItem.hasFullSuit(player)) {
+					applyPressureSuitDivingBuffs(player);
+				}
 				if (dimId.equals(com.galacticpurpose.ship.OrbitalTransitManager.ORBITAL_TRANSIT_KEY.location())) {
 					AttributeInstance gAttr = player.getAttribute(Attributes.GRAVITY);
 					if (gAttr != null) {
@@ -73,32 +74,61 @@ public final class ExoplanetHazardTicker {
 						));
 					}
 					player.resetFallDistance();
-				} else {
+				} else if (!dimId.equals(com.galacticpurpose.compat.SpaceCompatManager.BUILTIN_MARS_KEY.location())) {
 					clearExoplanetGravity(player);
 				}
+				continue;
+			}
+
+			// Consume active armor RF smoothly every single tick across hostile exoplanet skies/depths
+			ExoplanetHazardSnapshot snapshot = evaluatePlayer(level, player, dimId, true);
+			if (!intervalTick) {
 				continue;
 			}
 
 			ExoplanetGravityCalculator.GravityReading gravity =
 				ExoplanetGravityCalculator.evaluate(route, level.getDayTime());
 			applyExoplanetGravity(player, gravity.effectiveG());
+			applyExoplanetGravityToNearbyMobs(level, player, gravity.effectiveG());
 
-			ExoplanetHazardSnapshot snapshot = evaluatePlayer(level, player, dimId);
+			if (player.isUnderWater() && PressureArmorItem.hasFullSuit(player)
+				&& (route != ExoplanetRoute.PELAGIA_9
+					|| player.blockPosition().getY() > ExoplanetHazardCalculator.PELAGIA_CRUSH_CEILING_Y
+					|| player.isCreative()
+					|| player.isSpectator()
+					|| (snapshot != null && snapshot.pressureProtected()))) {
+				applyPressureSuitDivingBuffs(player);
+			}
 			applyHazards(level, player, snapshot);
 			spawnAtmosphereParticles(level, player, route);
-			checkLandmarkDiscovery(player, route);
+			checkLandmarkDiscovery(level, player, route);
 			sendSnapshot(player, snapshot, gravity);
 		}
 	}
 
-	private static void checkLandmarkDiscovery(ServerPlayer player, ExoplanetRoute route) {
+	private static void applyExoplanetGravityToNearbyMobs(ServerLevel level, ServerPlayer anchor, float effectiveG) {
+		var box = anchor.getBoundingBox().inflate(40.0);
+		for (net.minecraft.world.entity.Mob mob : level.getEntitiesOfClass(net.minecraft.world.entity.Mob.class, box)) {
+			if (mob.isNoGravity()) {
+				continue;
+			}
+			AttributeInstance gAttr = mob.getAttribute(Attributes.GRAVITY);
+			if (gAttr != null) {
+				gAttr.removeModifier(GRAVITY_MODIFIER_ID);
+				gAttr.addTransientModifier(new AttributeModifier(
+					GRAVITY_MODIFIER_ID, effectiveG - 1.0, AttributeModifier.Operation.ADD_MULTIPLIED_BASE
+				));
+			}
+		}
+	}
+
+	private static void checkLandmarkDiscovery(ServerLevel level, ServerPlayer player, ExoplanetRoute route) {
 		double dx = player.getX() - ExoplanetLandmarkBuilder.LANDMARK_X;
 		double dz = player.getZ() - ExoplanetLandmarkBuilder.LANDMARK_Z;
-		if (dx * dx + dz * dz > 18.0 * 18.0) {
+		if (dx * dx + dz * dz > 22.0 * 22.0) {
 			return;
 		}
-		String key = player.getUUID() + ":" + route.id();
-		if (!DISCOVERED_LANDMARKS.add(key)) {
+		if (!com.galacticpurpose.wormhole.WormholeReturnState.get(level).markLandmarkDiscovered(player.getUUID(), route.id())) {
 			return;
 		}
 		Component title = Component.translatable(route.landmarkNameKey())
@@ -140,7 +170,7 @@ public final class ExoplanetHazardTicker {
 		ExoplanetGravityCalculator.GravityReading gravity =
 			ExoplanetGravityCalculator.evaluate(route, level.getDayTime());
 		applyExoplanetGravity(player, gravity.effectiveG());
-		ExoplanetHazardSnapshot snapshot = evaluatePlayer(level, player, dimId);
+		ExoplanetHazardSnapshot snapshot = evaluatePlayer(level, player, dimId, false);
 		sendSnapshot(player, snapshot, gravity);
 	}
 
@@ -199,12 +229,49 @@ public final class ExoplanetHazardTicker {
 	private static ExoplanetHazardSnapshot evaluatePlayer(
 		ServerLevel level,
 		ServerPlayer player,
-		ResourceLocation dimId
+		ResourceLocation dimId,
+		boolean consumeSuitEnergy
 	) {
-		boolean exposed = OverworldHazardTicker.isExposedToSky(level, player.blockPosition().above());
-		boolean underwater = player.isUnderWater();
+		boolean inShip = player.getVehicle() instanceof InterstellarShipEntity;
+		boolean exposed = !inShip && OverworldHazardTicker.isExposedToSky(level, player.blockPosition().above());
+		boolean underwater = !inShip && player.isUnderWater();
 		boolean thermalSuit = ThermalArmorItem.hasFullSuit(player);
 		boolean pressureSuit = PressureArmorItem.hasFullSuit(player);
+		ExoplanetRoute route = ExoplanetRoute.fromDimensionId(dimId);
+		boolean creativeOrSpec = player.isCreative() || player.isSpectator();
+
+		if (route != null && !creativeOrSpec) {
+			if (thermalSuit && exposed && (route == ExoplanetRoute.HEPHAESTUS_IV || route == ExoplanetRoute.NYX_0)) {
+				if (consumeSuitEnergy) {
+					thermalSuit = SuitEnergyHelper.tryConsumeShieldEnergy(
+						player, SuitEnergyHelper.HazardMode.EXOPLANET_THERMAL, 1
+					);
+					if (!thermalSuit) {
+						SuitEnergyHelper.notifyShieldDepleted(player, level.getGameTime());
+					}
+				} else {
+					thermalSuit = SuitEnergyHelper.hasAnyAvailableShieldPower(
+						player, SuitEnergyHelper.HazardMode.EXOPLANET_THERMAL, 1
+					);
+				}
+			}
+			if (pressureSuit && underwater && route == ExoplanetRoute.PELAGIA_9
+				&& player.blockPosition().getY() <= ExoplanetHazardCalculator.PELAGIA_CRUSH_CEILING_Y) {
+				if (consumeSuitEnergy) {
+					pressureSuit = SuitEnergyHelper.tryConsumeShieldEnergy(
+						player, SuitEnergyHelper.HazardMode.EXOPLANET_PRESSURE, 1
+					);
+					if (!pressureSuit) {
+						SuitEnergyHelper.notifyShieldDepleted(player, level.getGameTime());
+					}
+				} else {
+					pressureSuit = SuitEnergyHelper.hasAnyAvailableShieldPower(
+						player, SuitEnergyHelper.HazardMode.EXOPLANET_PRESSURE, 1
+					);
+				}
+			}
+		}
+
 		return ExoplanetHazardCalculator.evaluate(
 			dimId,
 			player.blockPosition().getY(),

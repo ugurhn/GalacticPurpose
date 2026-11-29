@@ -10,6 +10,7 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
@@ -33,6 +34,10 @@ public class StarshipBlueprintItem extends Item {
 	public static final String TAG_PACKED = "PackedShip";
 	public static final String TAG_FUEL = "PackedFuel";
 	public static final String TAG_ENERGY = "PackedEnergy";
+	public static final String TAG_ORIGIN_DIM = "OriginDim";
+	public static final String TAG_ORIGIN_X = "OriginX";
+	public static final String TAG_ORIGIN_Y = "OriginY";
+	public static final String TAG_ORIGIN_Z = "OriginZ";
 
 	public StarshipBlueprintItem(Properties properties) {
 		super(properties);
@@ -61,62 +66,69 @@ public class StarshipBlueprintItem extends Item {
 		return tag.getBoolean(TAG_PACKED) ? tag.getLong(TAG_ENERGY) : fallback;
 	}
 
+	public static ResourceLocation readOriginDim(ItemStack stack) {
+		CustomData data = stack.get(DataComponents.CUSTOM_DATA);
+		if (data == null) {
+			return null;
+		}
+		CompoundTag tag = data.copyTag();
+		if (!tag.getBoolean(TAG_PACKED) || !tag.contains(TAG_ORIGIN_DIM)) {
+			return null;
+		}
+		return ResourceLocation.tryParse(tag.getString(TAG_ORIGIN_DIM));
+	}
+
+	public static BlockPos readOriginCorePos(ItemStack stack) {
+		CustomData data = stack.get(DataComponents.CUSTOM_DATA);
+		if (data == null) {
+			return null;
+		}
+		CompoundTag tag = data.copyTag();
+		if (!tag.getBoolean(TAG_PACKED) || !tag.contains(TAG_ORIGIN_X)) {
+			return null;
+		}
+		return new BlockPos(tag.getInt(TAG_ORIGIN_X), tag.getInt(TAG_ORIGIN_Y), tag.getInt(TAG_ORIGIN_Z));
+	}
+
 	public static void writePackedState(ItemStack stack, int fuel, long energy) {
+		writePackedState(stack, fuel, energy, null, null);
+	}
+
+	public static void writePackedState(
+		ItemStack stack,
+		int fuel,
+		long energy,
+		ResourceLocation originDimId,
+		BlockPos originCorePos
+	) {
 		CompoundTag tag = new CompoundTag();
 		tag.putBoolean(TAG_PACKED, true);
 		tag.putInt(TAG_FUEL, Math.max(0, Math.min(InterstellarShipEntity.MAX_FUEL, fuel)));
 		tag.putLong(TAG_ENERGY, Math.max(0L, Math.min(InterstellarShipEntity.MAX_ENERGY, energy)));
+		if (originDimId != null && originCorePos != null) {
+			tag.putString(TAG_ORIGIN_DIM, originDimId.toString());
+			tag.putInt(TAG_ORIGIN_X, originCorePos.getX());
+			tag.putInt(TAG_ORIGIN_Y, originCorePos.getY());
+			tag.putInt(TAG_ORIGIN_Z, originCorePos.getZ());
+		}
 		CustomData.set(DataComponents.CUSTOM_DATA, stack, tag);
 	}
 
 	@Override
 	public InteractionResult useOn(UseOnContext ctx) {
-		ItemStack stack = ctx.getItemInHand();
-		if (!isPacked(stack)) {
-			return InteractionResult.PASS;
-		}
 		Level level = ctx.getLevel();
 		BlockPos pos = ctx.getClickedPos();
 		BlockState state = level.getBlockState(pos);
-		if (state.is(ModBlocks.SHIP_ASSEMBLY_PAD) || ctx.getClickedFace() != Direction.UP
-				|| !state.isFaceSturdy(level, pos, Direction.UP)) {
+		if (state.is(ModBlocks.SHIP_ASSEMBLY_PAD)) {
+			// Handled strictly by ShipAssemblyPadBlock (valid 9x6x9 Shipyard or Creative only!)
 			return InteractionResult.PASS;
 		}
-		if (level instanceof ServerLevel serverLevel) {
-			AABB check = new AABB(pos.above()).inflate(4.0, 4.0, 4.0);
-			if (!serverLevel.getEntitiesOfClass(InterstellarShipEntity.class, check).isEmpty()) {
-				Player p = ctx.getPlayer();
-				if (p != null) {
-					p.displayClientMessage(
-						Component.translatable("message.galacticpurpose.ship_pad_occupied").withStyle(ChatFormatting.YELLOW),
-						false
-					);
-				}
-				return InteractionResult.CONSUME;
-			}
-			int fuel = readPackedFuel(stack, 0);
-			long energy = readPackedEnergy(stack, 0L);
-			Player player = ctx.getPlayer();
-			float fallbackYaw = player != null ? player.getYRot() : 0.0f;
-			BlockPos core = InterstellarShipEntity.findNearestColossalWormhole(serverLevel, pos, 6, false);
-			float yaw = core != null
-				? InterstellarShipEntity.computeYawFacingTarget(pos.getX() + 0.5, pos.getZ() + 0.5, core.getX() + 0.5, core.getZ() + 0.5)
-				: fallbackYaw;
-			InterstellarShipEntity.spawnParked(
-				serverLevel, pos.getX() + 0.5, pos.getY() + 1.0, pos.getZ() + 0.5, yaw, fuel, energy, false
+		if (!level.isClientSide && ctx.getPlayer() != null) {
+			ctx.getPlayer().displayClientMessage(
+				Component.translatable("message.galacticpurpose.blueprint_needs_shipyard")
+					.withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD),
+				false
 			);
-			if (player == null || !player.isCreative()) {
-				stack.shrink(1);
-			}
-			serverLevel.sendParticles(ParticleTypes.ELECTRIC_SPARK, pos.getX() + 0.5, pos.getY() + 1.8, pos.getZ() + 0.5, 30, 2.0, 1.0, 2.0, 0.12);
-			serverLevel.playSound(null, pos, SoundEvents.IRON_DOOR_CLOSE, SoundSource.BLOCKS, 1.4f, 0.78f);
-			if (player != null) {
-				player.displayClientMessage(
-					Component.translatable("message.galacticpurpose.ship_unpacked", fuel)
-						.withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD),
-					false
-				);
-			}
 		}
 		return InteractionResult.sidedSuccess(level.isClientSide);
 	}

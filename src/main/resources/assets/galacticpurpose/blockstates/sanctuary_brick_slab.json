@@ -1,0 +1,13 @@
+{
+  "variants": {
+    "type=bottom": {
+      "model": "galacticpurpose:block/sanctuary_brick_slab"
+    },
+    "type=double": {
+      "model": "galacticpurpose:block/sanctuary_bricks"
+    },
+    "type=top": {
+      "model": "galacticpurpose:block/sanctuary_brick_slab_top"
+    }
+  }
+}

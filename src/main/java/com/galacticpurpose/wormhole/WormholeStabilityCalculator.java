@@ -87,7 +87,9 @@ public final class WormholeStabilityCalculator {
 			);
 		}
 
-		if ((fuelUnits <= 0 || !hasTarget) && state != WormholeState.UNSTABLE) {
+		// Removing a coordinate card while OPEN no longer collapses or shuts down the wormhole:
+		// it simply holds open in untargeted standby (blocking travel until a new card is slotted)!
+		if (fuelUnits <= 0 && state != WormholeState.UNSTABLE) {
 			return new WormholeStepResult(
 				WormholeState.SHUTTING_DOWN,
 				tempCelsius,
@@ -116,7 +118,7 @@ public final class WormholeStabilityCalculator {
 		int consumedFuel = Math.min(fuelUnits, fuelCost);
 		int nextFuel = fuelUnits - consumedFuel;
 
-		float heatGain = state == WormholeState.OPEN ? 60.0f : 220.0f;
+		float heatGain = state == WormholeState.OPEN ? 82.0f : 220.0f;
 		if (consumedFuel == 0) {
 			heatGain = 0.0f;
 		}

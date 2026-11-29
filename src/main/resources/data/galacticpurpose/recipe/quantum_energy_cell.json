@@ -1,0 +1,26 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "QRQ",
+    "QCQ",
+    "QDQ"
+  ],
+  "key": {
+    "Q": {
+      "item": "galacticpurpose:quantum_crystal"
+    },
+    "R": {
+      "item": "minecraft:redstone_block"
+    },
+    "C": {
+      "item": "galacticpurpose:ignis_energy_cell"
+    },
+    "D": {
+      "item": "minecraft:diamond"
+    }
+  },
+  "result": {
+    "id": "galacticpurpose:quantum_energy_cell",
+    "count": 1
+  }
+}

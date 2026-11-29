@@ -1,17 +1,40 @@
 {
-  "carvers": {},
-  "downfall": 0,
+  "carvers": {
+    "air": [
+      "galacticpurpose:planet_cave",
+      "galacticpurpose:planet_cave_deep",
+      "galacticpurpose:planet_canyon"
+    ]
+  },
+  "downfall": 0.0,
   "effects": {
     "fog_color": 328198,
     "sky_color": 131340,
     "water_color": 2634340,
-    "water_fog_color": 197380
+    "water_fog_color": 197380,
+    "particle": {
+      "options": {
+        "type": "minecraft:snowflake"
+      },
+      "probability": 0.016
+    }
   },
   "features": [
-    [], [], [], [], [], [],
-    ["galacticpurpose:ore_quantum_crystal", "galacticpurpose:cryo_beacon"],
-    [], [],
-    ["galacticpurpose:quantum_spire_patch"],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [
+      "galacticpurpose:ore_quantum_crystal",
+      "galacticpurpose:cryo_beacon"
+    ],
+    [],
+    [],
+    [
+      "galacticpurpose:quantum_spire_patch"
+    ],
     []
   ],
   "has_precipitation": false,
@@ -21,7 +44,20 @@
     "axolotls": [],
     "creature": [],
     "misc": [],
-    "monster": [],
+    "monster": [
+      {
+        "type": "galacticpurpose:cryo_phase_wisp",
+        "weight": 24,
+        "minCount": 1,
+        "maxCount": 2
+      },
+      {
+        "type": "galacticpurpose:void_crawler",
+        "weight": 14,
+        "minCount": 1,
+        "maxCount": 2
+      }
+    ],
     "underground_water_creature": [],
     "water_ambient": [],
     "water_creature": []

@@ -2,6 +2,8 @@ package com.galacticpurpose.menu;
 
 import com.galacticpurpose.entity.InterstellarShipEntity;
 import com.galacticpurpose.registry.ModMenus;
+import com.galacticpurpose.ship.OrbitalTransitManager;
+import com.galacticpurpose.stellar.StellarVantageMode;
 import net.minecraft.world.Container;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.Entity;
@@ -57,24 +59,24 @@ public class StarshipMenu extends AbstractContainerMenu {
 		} : new SimpleContainerData(4);
 		this.addDataSlots(this.data);
 
-		// 27 Ship Cargo slots (3 rows x 9) at y=46
+		// 27 Ship Cargo slots (3 rows x 9) centered at x=29, y=82
 		for (int row = 0; row < 3; row++) {
 			for (int col = 0; col < 9; col++) {
-				this.addSlot(new Slot(this.shipInv, row * 9 + col, 8 + col * 18, 46 + row * 18));
+				this.addSlot(new Slot(this.shipInv, row * 9 + col, 29 + col * 18, 82 + row * 18));
 			}
 		}
-		// Slot 27 = Fuel Cell intake (x=8, y=20), Slot 28 = Energy Cell intake (x=28, y=20)
-		this.addSlot(new Slot(this.shipInv, 27, 8, 20));
-		this.addSlot(new Slot(this.shipInv, 28, 28, 20));
+		// Slot 27 = Fuel Cell intake (x=10, y=24), Slot 28 = RF Battery intake (x=114, y=24)
+		this.addSlot(new Slot(this.shipInv, 27, 10, 24));
+		this.addSlot(new Slot(this.shipInv, 28, 114, 24));
 
-		// Player inventory (y=114) & hotbar (y=172)
+		// Player inventory (y=146) & hotbar (y=204)
 		for (int row = 0; row < 3; row++) {
 			for (int col = 0; col < 9; col++) {
-				this.addSlot(new Slot(playerInv, col + row * 9 + 9, 8 + col * 18, 114 + row * 18));
+				this.addSlot(new Slot(playerInv, col + row * 9 + 9, 29 + col * 18, 146 + row * 18));
 			}
 		}
 		for (int col = 0; col < 9; col++) {
-			this.addSlot(new Slot(playerInv, col, 8 + col * 18, 172));
+			this.addSlot(new Slot(playerInv, col, 29 + col * 18, 204));
 		}
 	}
 
@@ -97,6 +99,12 @@ public class StarshipMenu extends AbstractContainerMenu {
 		}
 		if (buttonId == 1) {
 			return this.ship.packUpIntoItem(sp);
+		}
+		if (buttonId == 2) {
+			return OrbitalTransitManager.beginStellarVantageTransit(sp, this.ship, StellarVantageMode.DEEP_VOID_VANTAGE);
+		}
+		if (buttonId == 3) {
+			return OrbitalTransitManager.beginStellarVantageTransit(sp, this.ship, StellarVantageMode.EARTH_ORBIT_GENESIS);
 		}
 		return false;
 	}

@@ -29,4 +29,20 @@ class StarshipLandingCalculatorTest {
 		assertTrue(flat < cliff, "Flat clearing must outscore steep cliff");
 		assertEquals(Integer.MAX_VALUE, lava, "Lava sites must be strictly rejected");
 	}
+
+	@Test
+	void fleetRingOffsetsMaintainSafeHorizontalShipSeparation() {
+		int[] center = StarshipLandingCalculator.computeFleetRingOffset(0);
+		assertEquals(0, center[0]);
+		assertEquals(0, center[1]);
+		for (int slot = 1; slot <= 8; slot++) {
+			int[] off = StarshipLandingCalculator.computeFleetRingOffset(slot);
+			double distFromCenter = Math.hypot(off[0], off[1]);
+			assertTrue(distFromCenter >= StarshipLandingCalculator.MIN_SHIP_SEPARATION,
+				"Ring 1 offset slot " + slot + " must stay >= MIN_SHIP_SEPARATION from center, got " + distFromCenter);
+		}
+		int[] ring2 = StarshipLandingCalculator.computeFleetRingOffset(9);
+		assertTrue(Math.hypot(ring2[0], ring2[1]) >= StarshipLandingCalculator.MIN_SHIP_SEPARATION * 2.0,
+			"Ring 2 offset must expand cleanly outward for larger fleets");
+	}
 }

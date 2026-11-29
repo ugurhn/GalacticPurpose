@@ -1,0 +1,13 @@
+{
+  "variants": {
+    "type=bottom": {
+      "model": "galacticpurpose:block/starship_hull_slab"
+    },
+    "type=double": {
+      "model": "galacticpurpose:block/starship_hull_plating"
+    },
+    "type=top": {
+      "model": "galacticpurpose:block/starship_hull_slab_top"
+    }
+  }
+}

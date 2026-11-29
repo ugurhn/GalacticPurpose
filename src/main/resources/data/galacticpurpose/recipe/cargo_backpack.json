@@ -1,0 +1,18 @@
+{
+  "type": "galacticpurpose:backpack_upgrade",
+  "pattern": [
+    "HEH",
+    "KCK",
+    "HHH"
+  ],
+  "key": {
+    "H": { "item": "galacticpurpose:starship_hull_plating" },
+    "E": { "item": "galacticpurpose:lead_energy_cell" },
+    "K": { "item": "galacticpurpose:starship_cargo_locker" },
+    "C": { "item": "galacticpurpose:expedition_backpack" }
+  },
+  "result": {
+    "id": "galacticpurpose:cargo_backpack",
+    "count": 1
+  }
+}

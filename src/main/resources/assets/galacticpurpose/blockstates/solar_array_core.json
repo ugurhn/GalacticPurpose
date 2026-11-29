@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "lit=false": {
+      "model": "galacticpurpose:block/solar_array_core"
+    },
+    "lit=true": {
+      "model": "galacticpurpose:block/solar_array_core_lit"
+    }
+  }
+}

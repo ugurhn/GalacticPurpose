@@ -30,6 +30,43 @@ public final class WormholeLinkRegistry extends SavedData {
 
 	private final Map<String, WormholeLinkCalculator.LinkStatus> links = new HashMap<>();
 
+	public record LinkEntry(ResourceLocation dimId, BlockPos corePos) {
+	}
+
+	/**
+	 * Finds any currently OPEN Wormhole Core across all dimensions so newly crafted or recovered ships
+	 * on an exoplanet can re-acquire an active home return link instead of softlocking the player.
+	 */
+	public LinkEntry findAnyOpenLink(MinecraftServer server) {
+		for (Map.Entry<String, WormholeLinkCalculator.LinkStatus> entry : this.links.entrySet()) {
+			if (entry.getValue() != WormholeLinkCalculator.LinkStatus.OPEN) {
+				continue;
+			}
+			LinkEntry parsed = parseKey(entry.getKey());
+			if (parsed != null && queryLiveStatus(server, parsed.dimId(), parsed.corePos()) == WormholeLinkCalculator.LinkStatus.OPEN) {
+				return parsed;
+			}
+		}
+		return null;
+	}
+
+	private static LinkEntry parseKey(String key) {
+		int at = key.indexOf('@');
+		if (at <= 0 || at >= key.length() - 1) {
+			return null;
+		}
+		ResourceLocation dim = ResourceLocation.tryParse(key.substring(0, at));
+		String[] xyz = key.substring(at + 1).split(",");
+		if (dim == null || xyz.length != 3) {
+			return null;
+		}
+		try {
+			return new LinkEntry(dim, new BlockPos(Integer.parseInt(xyz[0]), Integer.parseInt(xyz[1]), Integer.parseInt(xyz[2])));
+		} catch (NumberFormatException ignored) {
+			return null;
+		}
+	}
+
 	public static WormholeLinkRegistry get(MinecraftServer server) {
 		return server.overworld().getDataStorage().computeIfAbsent(FACTORY, DATA_NAME);
 	}

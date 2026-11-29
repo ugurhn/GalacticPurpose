@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:smelting",
+  "ingredient": {
+    "item": "galacticpurpose:raw_grazer_meat"
+  },
+  "result": {
+    "id": "galacticpurpose:grazer_steak"
+  },
+  "experience": 0.7,
+  "cookingtime": 200
+}

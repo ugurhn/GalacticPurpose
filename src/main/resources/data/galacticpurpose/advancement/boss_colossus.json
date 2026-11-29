@@ -1,0 +1,16 @@
+{
+  "parent": "galacticpurpose:aether_reactor",
+  "criteria": {
+    "killed_colossus": {
+      "conditions": { "entity": { "type": "galacticpurpose:erebus_ark_colossus" } },
+      "trigger": "minecraft:player_killed_entity"
+    }
+  },
+  "display": {
+    "description": { "translate": "advancement.galacticpurpose.boss_colossus.desc" },
+    "frame": "challenge",
+    "icon": { "count": 1, "id": "galacticpurpose:stellar_singularity_matrix" },
+    "title": { "translate": "advancement.galacticpurpose.boss_colossus.title" }
+  },
+  "requirements": [["killed_colossus"]]
+}

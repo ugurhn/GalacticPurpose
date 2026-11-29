@@ -86,6 +86,10 @@ public class StructureAssemblerItem extends Item {
 	@Override
 	public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
 		ItemStack stack = player.getItemInHand(hand);
+		// Mode switching ONLY on Shift + Right-Click while looking into the air (never on accidental clicks!)
+		if (!player.isShiftKeyDown()) {
+			return InteractionResultHolder.pass(stack);
+		}
 		if (!level.isClientSide) {
 			toggleTargetTier(stack, player);
 		}
@@ -94,21 +98,250 @@ public class StructureAssemblerItem extends Item {
 
 	@Override
 	public InteractionResult useOn(UseOnContext context) {
-		Player player = context.getPlayer();
-		if (player != null && player.isShiftKeyDown()) {
-			if (!context.getLevel().isClientSide) {
-				toggleTargetTier(context.getItemInHand(), player);
-			}
-			return InteractionResult.sidedSuccess(context.getLevel().isClientSide);
-		}
+		// Never switch mode when clicking a block — block interactions assemble the targeted core!
 		return InteractionResult.PASS;
 	}
 
-	public static boolean assembleOnCore(Level level, BlockPos corePos, Player player, ItemStack stack) {
-		if (player != null && player.isShiftKeyDown()) {
-			toggleTargetTier(stack, player);
-			return false;
+	public static boolean assemblePowerMultiblock(
+		Level level,
+		BlockPos corePos,
+		Player player,
+		List<com.galacticpurpose.power.PowerMultiblockValidator.BlockRequirement> layout,
+		String structureNameKey
+	) {
+		int satisfied = 0;
+		int placed = 0;
+		int maxBatch = 36;
+		int obstructions = 0;
+		BlockPos firstObsPos = null;
+		Block firstObsBlock = null;
+		Map<Block, Integer> remaining = new LinkedHashMap<>();
+		boolean creative = player != null && player.isCreative();
+
+		for (var req : layout) {
+			BlockPos targetPos = corePos.offset(req.dx(), req.dy(), req.dz());
+			BlockState cur = level.getBlockState(targetPos);
+			if (cur.is(req.block())) {
+				satisfied++;
+				continue;
+			}
+			if (!cur.isAir() && !cur.canBeReplaced()) {
+				obstructions++;
+				if (firstObsPos == null) {
+					firstObsPos = targetPos;
+					firstObsBlock = cur.getBlock();
+				}
+				continue;
+			}
+			if (placed < maxBatch && (creative || consumeBlockItem(player, req.block()))) {
+				level.setBlock(targetPos, req.block().defaultBlockState(), Block.UPDATE_ALL);
+				placed++;
+				satisfied++;
+				if (level instanceof ServerLevel sl) {
+					sl.sendParticles(
+						ParticleTypes.ELECTRIC_SPARK,
+						targetPos.getX() + 0.5, targetPos.getY() + 0.5, targetPos.getZ() + 0.5,
+						6, 0.35, 0.35, 0.35, 0.05
+					);
+				}
+				level.playSound(null, targetPos, req.block().defaultBlockState().getSoundType().getPlaceSound(), SoundSource.BLOCKS, 0.75f, 1.12f);
+			} else {
+				remaining.merge(req.block(), 1, Integer::sum);
+			}
 		}
+
+		if (satisfied >= layout.size()) {
+			level.playSound(null, corePos, SoundEvents.BEACON_ACTIVATE, SoundSource.BLOCKS, 1.3f, 1.25f);
+			if (level instanceof ServerLevel sl) {
+				sl.sendParticles(ParticleTypes.END_ROD, corePos.getX() + 0.5, corePos.getY() + 1.0, corePos.getZ() + 0.5, 24, 1.4, 1.4, 1.4, 0.08);
+			}
+			if (player != null) {
+				player.displayClientMessage(
+					Component.translatable("message.galacticpurpose.assembler_complete", Component.translatable(structureNameKey))
+						.withStyle(ChatFormatting.GREEN, ChatFormatting.BOLD),
+					false
+				);
+			}
+			return true;
+		}
+
+		if (player != null) {
+			player.displayClientMessage(
+				Component.translatable(
+					"message.galacticpurpose.assembler_progress",
+					Component.translatable(structureNameKey),
+					satisfied,
+					layout.size(),
+					placed
+				).withStyle(placed > 0 ? ChatFormatting.AQUA : ChatFormatting.YELLOW),
+				false
+			);
+			if (obstructions > 0 && firstObsPos != null && firstObsBlock != null) {
+				player.displayClientMessage(
+					Component.translatable(
+						"message.galacticpurpose.assembler_obstruction",
+						obstructions,
+						firstObsBlock.getName(),
+						firstObsPos.getX(), firstObsPos.getY(), firstObsPos.getZ()
+					).withStyle(ChatFormatting.RED),
+					false
+				);
+			}
+			if (!remaining.isEmpty()) {
+				MutableComponent summary = Component.translatable("message.galacticpurpose.assembler_needed_prefix")
+					.withStyle(placed == 0 ? ChatFormatting.GOLD : ChatFormatting.GRAY);
+				boolean firstEntry = true;
+				for (Map.Entry<Block, Integer> entry : remaining.entrySet()) {
+					int need = entry.getValue();
+					int have = creative ? need : countBlockItem(player, entry.getKey());
+					if (!firstEntry) {
+						summary.append(Component.literal(" | ").withStyle(ChatFormatting.DARK_GRAY));
+					}
+					firstEntry = false;
+					ChatFormatting col = have >= need ? ChatFormatting.GREEN : (have > 0 ? ChatFormatting.YELLOW : ChatFormatting.RED);
+					summary.append(Component.literal(need + "x ").withStyle(col))
+						.append(entry.getKey().getName().copy().withStyle(col))
+						.append(Component.literal(creative ? "" : " (" + have + ")").withStyle(ChatFormatting.DARK_GRAY));
+				}
+				player.displayClientMessage(summary, false);
+			}
+		}
+		return placed > 0;
+	}
+
+	/**
+	 * Step-by-step inventory auto-assembler for the 7x7x7 Ultimate MHD Aether Reactor centered on {@code corePos}.
+	 * Places up to 48 outer shell & internal superconducting coil blocks per click and flags any obstructing blocks
+	 * (including inside the hollow 5x5x5 plasma chamber!).
+	 */
+	public static boolean assembleAetherReactor(Level level, BlockPos corePos, Player player) {
+		int totalSolid = 0;
+		int satisfied = 0;
+		int placed = 0;
+		int maxBatch = 48;
+		int obstructions = 0;
+		BlockPos firstObsPos = null;
+		Block firstObsBlock = null;
+		Map<Block, Integer> remaining = new LinkedHashMap<>();
+		boolean creative = player != null && player.isCreative();
+
+		for (int dy = -3; dy <= 3; dy++) {
+			for (int dx = -3; dx <= 3; dx++) {
+				for (int dz = -3; dz <= 3; dz++) {
+					if (dx == 0 && dy == 0 && dz == 0) {
+						continue;
+					}
+					BlockPos targetPos = corePos.offset(dx, dy, dz);
+					BlockState cur = level.getBlockState(targetPos);
+					Block expected = com.galacticpurpose.reactor.AetherReactorValidator.defaultBlockForRole(dx, dy, dz);
+					if (expected == null) {
+						// Required hollow interior plasma chamber air
+						if (!cur.isAir()) {
+							if (creative && cur.canBeReplaced()) {
+								level.setBlock(targetPos, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
+							} else {
+								obstructions++;
+								if (firstObsPos == null) {
+									firstObsPos = targetPos;
+									firstObsBlock = cur.getBlock();
+								}
+							}
+						}
+						continue;
+					}
+					totalSolid++;
+					if (com.galacticpurpose.reactor.AetherReactorValidator.matchesExpectedRole(dx, dy, dz, cur)) {
+						satisfied++;
+						continue;
+					}
+					if (!cur.isAir() && !cur.canBeReplaced()) {
+						obstructions++;
+						if (firstObsPos == null) {
+							firstObsPos = targetPos;
+							firstObsBlock = cur.getBlock();
+						}
+						continue;
+					}
+					if (placed < maxBatch && (creative || consumeBlockItem(player, expected))) {
+						level.setBlock(targetPos, expected.defaultBlockState(), Block.UPDATE_ALL);
+						placed++;
+						satisfied++;
+						if (level instanceof ServerLevel sl) {
+							sl.sendParticles(
+								ParticleTypes.ELECTRIC_SPARK,
+								targetPos.getX() + 0.5, targetPos.getY() + 0.5, targetPos.getZ() + 0.5,
+								5, 0.35, 0.35, 0.35, 0.05
+							);
+						}
+						level.playSound(null, targetPos, expected.defaultBlockState().getSoundType().getPlaceSound(), SoundSource.BLOCKS, 0.72f, 1.15f);
+					} else {
+						remaining.merge(expected, 1, Integer::sum);
+					}
+				}
+			}
+		}
+
+		if (satisfied >= totalSolid && obstructions == 0
+			&& com.galacticpurpose.reactor.AetherReactorValidator.validate(level, corePos).valid()) {
+			level.playSound(null, corePos, SoundEvents.BEACON_ACTIVATE, SoundSource.BLOCKS, 1.35f, 1.25f);
+			if (level instanceof ServerLevel sl) {
+				sl.sendParticles(ParticleTypes.END_ROD, corePos.getX() + 0.5, corePos.getY() + 0.5, corePos.getZ() + 0.5, 28, 2.2, 2.2, 2.2, 0.08);
+			}
+			if (player != null) {
+				player.displayClientMessage(
+					Component.translatable("message.galacticpurpose.assembler_complete", Component.translatable("block.galacticpurpose.aether_reactor_core"))
+						.withStyle(ChatFormatting.GREEN, ChatFormatting.BOLD),
+					false
+				);
+			}
+			return true;
+		}
+
+		if (player != null) {
+			player.displayClientMessage(
+				Component.translatable(
+					"message.galacticpurpose.assembler_progress",
+					Component.translatable("block.galacticpurpose.aether_reactor_core"),
+					satisfied,
+					totalSolid,
+					placed
+				).withStyle(placed > 0 ? ChatFormatting.AQUA : ChatFormatting.YELLOW),
+				false
+			);
+			if (obstructions > 0 && firstObsPos != null && firstObsBlock != null) {
+				player.displayClientMessage(
+					Component.translatable(
+						"message.galacticpurpose.assembler_obstruction",
+						obstructions,
+						firstObsBlock.getName(),
+						firstObsPos.getX(), firstObsPos.getY(), firstObsPos.getZ()
+					).withStyle(ChatFormatting.RED),
+					false
+				);
+			}
+			if (!remaining.isEmpty()) {
+				MutableComponent summary = Component.translatable("message.galacticpurpose.assembler_needed_prefix")
+					.withStyle(placed == 0 ? ChatFormatting.GOLD : ChatFormatting.GRAY);
+				boolean firstEntry = true;
+				for (Map.Entry<Block, Integer> entry : remaining.entrySet()) {
+					int need = entry.getValue();
+					int have = creative ? need : countBlockItem(player, entry.getKey());
+					if (!firstEntry) {
+						summary.append(Component.literal(" | ").withStyle(ChatFormatting.DARK_GRAY));
+					}
+					firstEntry = false;
+					ChatFormatting col = have >= need ? ChatFormatting.GREEN : (have > 0 ? ChatFormatting.YELLOW : ChatFormatting.RED);
+					summary.append(Component.literal(need + "x ").withStyle(col))
+						.append(entry.getKey().getName().copy().withStyle(col))
+						.append(Component.literal(creative ? "" : " (" + have + ")").withStyle(ChatFormatting.DARK_GRAY));
+				}
+				player.displayClientMessage(summary, false);
+			}
+		}
+		return placed > 0;
+	}
+
+	public static boolean assembleOnCore(Level level, BlockPos corePos, Player player, ItemStack stack) {
 		WormholeTier tier = getTargetTier(stack);
 		WormholeAssemblerCalculator.ScanResult preScan = WormholeAssemblerCalculator.scan(level, corePos, tier);
 

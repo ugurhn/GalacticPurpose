@@ -17,7 +17,9 @@ public record MarsSyncPayload(
 	boolean redGiantActive,
 	int stormPhaseOrdinal,
 	int stormTimerSeconds,
-	float shelterLeakPercent
+	float shelterLeakPercent,
+	int magnetosphereMask,
+	boolean magnetoShielded
 ) implements CustomPacketPayload {
 
 	public static final Type<MarsSyncPayload> TYPE =
@@ -35,6 +37,8 @@ public record MarsSyncPayload(
 		buf.writeVarInt(this.stormPhaseOrdinal);
 		buf.writeVarInt(this.stormTimerSeconds);
 		buf.writeFloat(this.shelterLeakPercent);
+		buf.writeVarInt(this.magnetosphereMask);
+		buf.writeBoolean(this.magnetoShielded);
 	}
 
 	private static MarsSyncPayload read(RegistryFriendlyByteBuf buf) {
@@ -46,12 +50,14 @@ public record MarsSyncPayload(
 			buf.readBoolean(),
 			buf.readVarInt(),
 			buf.readVarInt(),
-			buf.readFloat()
+			buf.readFloat(),
+			buf.readVarInt(),
+			buf.readBoolean()
 		);
 	}
 
 	public static MarsSyncPayload inactive() {
-		return new MarsSyncPayload(false, 0.0f, 0.0f, 0.0f, false, 0, 0, 100.0f);
+		return new MarsSyncPayload(false, 0.0f, 0.0f, 0.0f, false, 0, 0, 100.0f, 0, false);
 	}
 
 	@Override

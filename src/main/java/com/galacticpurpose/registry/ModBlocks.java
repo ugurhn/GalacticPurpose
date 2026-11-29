@@ -1,15 +1,23 @@
 package com.galacticpurpose.registry;
 
 import com.galacticpurpose.GalacticPurpose;
+import com.galacticpurpose.block.AetherReactorCoreBlock;
+import com.galacticpurpose.block.AetherReactorPortBlock;
+import com.galacticpurpose.block.AetherwoodSaplingBlock;
+import com.galacticpurpose.block.ArkBiosphereCoreBlock;
 import com.galacticpurpose.block.BioDistillerBlock;
+import com.galacticpurpose.block.BossAltarBlock;
 import com.galacticpurpose.block.DeepSpaceTelescopeBlock;
 import com.galacticpurpose.block.ExoplanetFloraBlock;
 import com.galacticpurpose.block.MarsBioBloomBlock;
+import com.galacticpurpose.block.NutriSynthesizerBlock;
 import com.galacticpurpose.block.ShipAssemblyPadBlock;
 import com.galacticpurpose.block.SolarFluxGeneratorBlock;
 import com.galacticpurpose.block.SolarTelemetryMonitorBlock;
 import com.galacticpurpose.block.StarshipCargoLockerBlock;
 import com.galacticpurpose.block.StarshipHelmBlock;
+import com.galacticpurpose.block.StellarControlConsoleBlock;
+import com.galacticpurpose.block.SuitChargerBlock;
 import com.galacticpurpose.block.TerraformingMachineBlock;
 import com.galacticpurpose.block.WormholeCoreBlock;
 import com.galacticpurpose.block.WormholeEnergyInjectorBlock;
@@ -19,11 +27,15 @@ import com.galacticpurpose.block.WormholeStabilizerPylonBlock;
 import com.galacticpurpose.terraforming.TerraformingMachineType;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.world.food.FoodProperties;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.block.RotatedPillarBlock;
+import net.minecraft.world.level.block.SlabBlock;
 import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.StairBlock;
 import net.minecraft.world.level.block.TransparentBlock;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.material.PushReaction;
@@ -76,6 +88,7 @@ public final class ModBlocks {
 				.strength(3.0f, 12.0f)
 				.requiresCorrectToolForDrops()
 				.sound(SoundType.METAL)
+				.noOcclusion()
 				.lightLevel(state -> 6)
 		)
 	);
@@ -85,6 +98,7 @@ public final class ModBlocks {
 				.strength(3.5f, 8.0f)
 				.requiresCorrectToolForDrops()
 				.sound(SoundType.METAL)
+				.noOcclusion()
 				.lightLevel(state -> 4)
 		)
 	);
@@ -189,6 +203,7 @@ public final class ModBlocks {
 				.strength(4.0f, 12.0f)
 				.requiresCorrectToolForDrops()
 				.sound(SoundType.NETHERITE_BLOCK)
+				.noOcclusion()
 				.lightLevel(state -> 9)
 		)
 	);
@@ -198,6 +213,7 @@ public final class ModBlocks {
 				.strength(3.0f, 6.0f)
 				.requiresCorrectToolForDrops()
 				.sound(SoundType.CORAL_BLOCK)
+				.noOcclusion()
 				.lightLevel(state -> 13)
 		)
 	);
@@ -216,6 +232,7 @@ public final class ModBlocks {
 				.strength(3.5f, 12.0f)
 				.requiresCorrectToolForDrops()
 				.sound(SoundType.GLASS)
+				.noOcclusion()
 				.lightLevel(state -> 11)
 		)
 	);
@@ -340,13 +357,13 @@ public final class ModBlocks {
 			.noOcclusion().isViewBlocking((s, l, p) -> false).isSuffocating((s, l, p) -> false)
 	));
 	public static final Block SHIP_ASSEMBLY_PAD = registerWithItem("ship_assembly_pad", new ShipAssemblyPadBlock(
-		BlockBehaviour.Properties.of().strength(4.5f, 24.0f).requiresCorrectToolForDrops().sound(SoundType.METAL).lightLevel(s -> 8)
+		BlockBehaviour.Properties.of().strength(4.5f, 24.0f).requiresCorrectToolForDrops().sound(SoundType.METAL).noOcclusion().lightLevel(s -> 8)
 	));
 	public static final Block STARSHIP_HELM = registerWithItem("starship_helm", new StarshipHelmBlock(
-		BlockBehaviour.Properties.of().strength(4.0f, 24.0f).requiresCorrectToolForDrops().sound(SoundType.METAL).lightLevel(s -> 10)
+		BlockBehaviour.Properties.of().strength(4.0f, 24.0f).requiresCorrectToolForDrops().sound(SoundType.METAL).noOcclusion().lightLevel(s -> 10)
 	));
 	public static final Block STARSHIP_CARGO_LOCKER = registerWithItem("starship_cargo_locker", new StarshipCargoLockerBlock(
-		BlockBehaviour.Properties.of().strength(4.0f, 20.0f).requiresCorrectToolForDrops().sound(SoundType.METAL)
+		BlockBehaviour.Properties.of().strength(4.0f, 20.0f).requiresCorrectToolForDrops().sound(SoundType.METAL).noOcclusion()
 	));
 	public static final Block STARSHIP_THRUSTER_BLOCK = registerWithItem("starship_thruster_block", new Block(
 		BlockBehaviour.Properties.of().strength(5.0f, 24.0f).requiresCorrectToolForDrops().sound(SoundType.NETHERITE_BLOCK).lightLevel(s -> 12)
@@ -356,6 +373,137 @@ public final class ModBlocks {
 	));
 	public static final Block IGNIS_ALLOY_BLOCK = registerWithItem("ignis_alloy_block", new Block(
 		BlockBehaviour.Properties.of().strength(5.0f, 18.0f).requiresCorrectToolForDrops().sound(SoundType.METAL).lightLevel(s -> 7)
+	));
+	public static final Block SUIT_CHARGER = registerWithItem("suit_charger", new SuitChargerBlock(
+		BlockBehaviour.Properties.of().strength(3.5f, 8.0f).requiresCorrectToolForDrops().sound(SoundType.METAL)
+			.noOcclusion()
+			.lightLevel(state -> state.getValue(SuitChargerBlock.LIT) ? 9 : 0)
+	));
+	public static final Block NUTRI_SYNTHESIZER = registerWithItem("nutri_synthesizer", new NutriSynthesizerBlock(
+		BlockBehaviour.Properties.of().strength(3.5f, 6.0f).requiresCorrectToolForDrops().sound(SoundType.METAL)
+			.lightLevel(state -> state.getValue(NutriSynthesizerBlock.LIT) ? 9 : 0)
+	));
+	public static final Block EMBER_CAP_MUSHROOM = registerWithItem(
+		"ember_cap_mushroom",
+		new ExoplanetFloraBlock(
+			BlockBehaviour.Properties.of().noCollission().instabreak().sound(SoundType.FUNGUS)
+				.lightLevel(s -> 6).pushReaction(PushReaction.DESTROY)
+		),
+		new Item.Properties().food(new FoodProperties.Builder().nutrition(2).saturationModifier(0.25f).build())
+	);
+
+	// === SANCTUARY EXCLUSIVE ECOLOGY, ORES & AETHER REACTOR ===
+	public static final Block AETHERWOOD_LOG = registerWithItem("aetherwood_log", new RotatedPillarBlock(
+		BlockBehaviour.Properties.of().strength(2.2f, 3.0f).sound(SoundType.WOOD)
+	));
+	public static final Block AETHERWOOD_PLANKS = registerWithItem("aetherwood_planks", new Block(
+		BlockBehaviour.Properties.of().strength(2.0f, 3.0f).sound(SoundType.WOOD)
+	));
+	public static final Block AETHERWOOD_LEAVES = registerWithItem("aetherwood_leaves", new LeavesBlock(
+		BlockBehaviour.Properties.of().strength(0.2f).randomTicks().sound(SoundType.GRASS)
+			.noOcclusion().isSuffocating((s, l, p) -> false).isViewBlocking((s, l, p) -> false)
+			.lightLevel(s -> 5).pushReaction(PushReaction.DESTROY)
+	));
+	public static final Block AETHERWOOD_SAPLING = registerWithItem("aetherwood_sapling", new AetherwoodSaplingBlock(
+		BlockBehaviour.Properties.of().noCollission().randomTicks().instabreak().sound(SoundType.GRASS)
+			.lightLevel(s -> 4).pushReaction(PushReaction.DESTROY)
+	));
+	public static final Block AETHERIUM_ORE = registerWithItem("aetherium_ore", new Block(
+		BlockBehaviour.Properties.of().strength(4.5f, 12.0f).requiresCorrectToolForDrops()
+			.sound(SoundType.CALCITE).lightLevel(s -> 9)
+	));
+	public static final Block ARK_TITANIUM_ORE = registerWithItem("ark_titanium_ore", new Block(
+		BlockBehaviour.Properties.of().strength(5.0f, 16.0f).requiresCorrectToolForDrops().sound(SoundType.DEEPSLATE)
+	));
+	public static final Block AETHER_REACTOR_CORE = registerWithItem("aether_reactor_core", new AetherReactorCoreBlock(
+		BlockBehaviour.Properties.of().strength(5.5f, 50.0f).requiresCorrectToolForDrops()
+			.sound(SoundType.METAL).lightLevel(state -> state.getValue(AetherReactorCoreBlock.LIT) ? 15 : 6)
+	));
+	public static final Block AETHER_REACTOR_COIL = registerWithItem("aether_reactor_coil", new Block(
+		BlockBehaviour.Properties.of().strength(4.5f, 24.0f).requiresCorrectToolForDrops()
+			.sound(SoundType.COPPER).lightLevel(s -> 8)
+	));
+	public static final Block AETHER_REACTOR_PORT = registerWithItem("aether_reactor_port", new AetherReactorPortBlock(
+		BlockBehaviour.Properties.of().strength(4.5f, 24.0f).requiresCorrectToolForDrops()
+			.sound(SoundType.METAL).lightLevel(s -> 5)
+	));
+	public static final Block BOSS_ALTAR = registerWithItem("boss_altar", new BossAltarBlock(
+		BlockBehaviour.Properties.of().strength(6.0f, 1200.0f).requiresCorrectToolForDrops()
+			.sound(SoundType.METAL).noOcclusion().lightLevel(s -> 11)
+	));
+	public static final Block STELLAR_CONTROL_CONSOLE = registerWithItem("stellar_control_console", new StellarControlConsoleBlock(
+		BlockBehaviour.Properties.of().strength(4.5f, 36.0f).requiresCorrectToolForDrops()
+			.sound(SoundType.METAL).noOcclusion().lightLevel(s -> 9)
+	));
+	public static final Block ARK_BIOSPHERE_CORE = registerWithItem("ark_biosphere_core", new ArkBiosphereCoreBlock(
+		BlockBehaviour.Properties.of().strength(4.5f, 36.0f).requiresCorrectToolForDrops()
+			.sound(SoundType.METAL).noOcclusion().lightLevel(state -> state.getValue(ArkBiosphereCoreBlock.LIT) ? 14 : 5)
+	));
+
+	// === ARCHITECTURAL TRIM (STAIRS & SLABS) ===
+	public static final Block PYROCLAST_BRICK_STAIRS = registerWithItem("pyroclast_brick_stairs",
+		new StairBlock(PYROCLAST_BRICKS.defaultBlockState(), BlockBehaviour.Properties.ofFullCopy(PYROCLAST_BRICKS)));
+	public static final Block PYROCLAST_BRICK_SLAB = registerWithItem("pyroclast_brick_slab",
+		new SlabBlock(BlockBehaviour.Properties.ofFullCopy(PYROCLAST_BRICKS)));
+	public static final Block PELAGIC_BRICK_STAIRS = registerWithItem("pelagic_brick_stairs",
+		new StairBlock(PELAGIC_BRICKS.defaultBlockState(), BlockBehaviour.Properties.ofFullCopy(PELAGIC_BRICKS)));
+	public static final Block PELAGIC_BRICK_SLAB = registerWithItem("pelagic_brick_slab",
+		new SlabBlock(BlockBehaviour.Properties.ofFullCopy(PELAGIC_BRICKS)));
+	public static final Block CRYO_BRICK_STAIRS = registerWithItem("cryo_brick_stairs",
+		new StairBlock(CRYO_BRICKS.defaultBlockState(), BlockBehaviour.Properties.ofFullCopy(CRYO_BRICKS)));
+	public static final Block CRYO_BRICK_SLAB = registerWithItem("cryo_brick_slab",
+		new SlabBlock(BlockBehaviour.Properties.ofFullCopy(CRYO_BRICKS)));
+	public static final Block SANCTUARY_BRICK_STAIRS = registerWithItem("sanctuary_brick_stairs",
+		new StairBlock(SANCTUARY_BRICKS.defaultBlockState(), BlockBehaviour.Properties.ofFullCopy(SANCTUARY_BRICKS)));
+	public static final Block SANCTUARY_BRICK_SLAB = registerWithItem("sanctuary_brick_slab",
+		new SlabBlock(BlockBehaviour.Properties.ofFullCopy(SANCTUARY_BRICKS)));
+	public static final Block STARSHIP_HULL_STAIRS = registerWithItem("starship_hull_stairs",
+		new StairBlock(STARSHIP_HULL_PLATING.defaultBlockState(), BlockBehaviour.Properties.ofFullCopy(STARSHIP_HULL_PLATING)));
+	public static final Block STARSHIP_HULL_SLAB = registerWithItem("starship_hull_slab",
+		new SlabBlock(BlockBehaviour.Properties.ofFullCopy(STARSHIP_HULL_PLATING)));
+
+	// === OVERHAUL 2.0: FLUX CONDUITS, STARSHIP WORKBENCH, MAGNETOSPHERE & NATIVE MARS BLOCKS ===
+	public static final Block FLUX_CABLE = registerWithItem("flux_cable",
+		new com.galacticpurpose.block.FluxCableBlock(
+			BlockBehaviour.Properties.of().strength(1.5f, 6.0f).sound(SoundType.METAL).noOcclusion(), false
+		));
+	public static final Block SUPERCONDUCTOR_CABLE = registerWithItem("superconductor_cable",
+		new com.galacticpurpose.block.FluxCableBlock(
+			BlockBehaviour.Properties.of().strength(2.5f, 12.0f).sound(SoundType.METAL).noOcclusion().lightLevel(s -> 6), true
+		));
+	public static final Block STARSHIP_WORKBENCH = registerWithItem("starship_workbench",
+		new com.galacticpurpose.block.StarshipWorkbenchBlock(
+			BlockBehaviour.Properties.of().strength(4.0f, 18.0f).requiresCorrectToolForDrops().sound(SoundType.METAL).noOcclusion().lightLevel(s -> 5)
+		));
+	public static final Block MAGNETOSPHERE_TOWER = registerWithItem("magnetosphere_tower",
+		new com.galacticpurpose.block.MagnetosphereTowerBlock(
+			BlockBehaviour.Properties.of().strength(4.5f, 24.0f).requiresCorrectToolForDrops().sound(SoundType.METAL)
+				.noOcclusion().lightLevel(state -> state.getValue(com.galacticpurpose.block.MagnetosphereTowerBlock.LIT) ? 14 : 4)
+		));
+	public static final Block SOLAR_ARRAY_CORE = registerWithItem("solar_array_core",
+		new com.galacticpurpose.block.SolarArrayCoreBlock(
+			BlockBehaviour.Properties.of().strength(4.5f, 18.0f).requiresCorrectToolForDrops().sound(SoundType.METAL)
+				.lightLevel(state -> state.getValue(com.galacticpurpose.block.SolarArrayCoreBlock.LIT) ? 12 : 4)
+		));
+	public static final Block FUEL_TURBINE_CORE = registerWithItem("fuel_turbine_core",
+		new com.galacticpurpose.block.FuelTurbineCoreBlock(
+			BlockBehaviour.Properties.of().strength(4.5f, 24.0f).requiresCorrectToolForDrops().sound(SoundType.METAL)
+				.lightLevel(state -> state.getValue(com.galacticpurpose.block.FuelTurbineCoreBlock.LIT) ? 13 : 3)
+		));
+	public static final Block MARS_REGOLITH = registerWithItem("mars_regolith", new Block(
+		BlockBehaviour.Properties.of().strength(0.75f, 1.5f).sound(SoundType.SAND)
+	));
+	public static final Block MARS_BASALT = registerWithItem("mars_basalt", new Block(
+		BlockBehaviour.Properties.of().strength(2.4f, 6.0f).requiresCorrectToolForDrops().sound(SoundType.BASALT)
+	));
+	public static final Block MARS_IRON_OXIDE_STONE = registerWithItem("mars_iron_oxide_stone", new Block(
+		BlockBehaviour.Properties.of().strength(2.2f, 6.0f).requiresCorrectToolForDrops().sound(SoundType.STONE)
+	));
+	public static final Block MARS_PERMAFROST = registerWithItem("mars_permafrost", new Block(
+		BlockBehaviour.Properties.of().strength(1.6f, 3.0f).sound(SoundType.GLASS)
+	));
+	public static final Block MARS_DUST_BRICKS = registerWithItem("mars_dust_bricks", new Block(
+		BlockBehaviour.Properties.of().strength(2.8f, 8.0f).requiresCorrectToolForDrops().sound(SoundType.STONE)
 	));
 
 	private ModBlocks() {
@@ -378,8 +526,12 @@ public final class ModBlocks {
 	}
 
 	private static Block registerWithItem(String id, Block block) {
+		return registerWithItem(id, block, new Item.Properties());
+	}
+
+	private static Block registerWithItem(String id, Block block, Item.Properties itemProps) {
 		Registry.register(BuiltInRegistries.BLOCK, GalacticPurpose.id(id), block);
-		Registry.register(BuiltInRegistries.ITEM, GalacticPurpose.id(id), new BlockItem(block, new Item.Properties()));
+		Registry.register(BuiltInRegistries.ITEM, GalacticPurpose.id(id), new BlockItem(block, itemProps));
 		if (block instanceof TerraformingMachineBlock machine) {
 			MACHINES.put(machine.machineType(), block);
 		}

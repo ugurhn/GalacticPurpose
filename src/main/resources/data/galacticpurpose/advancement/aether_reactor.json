@@ -1,0 +1,16 @@
+{
+  "parent": "galacticpurpose:sanctuary",
+  "criteria": {
+    "has_reactor": {
+      "conditions": { "items": [{ "items": "galacticpurpose:aether_reactor_core" }] },
+      "trigger": "minecraft:inventory_changed"
+    }
+  },
+  "display": {
+    "description": { "translate": "advancement.galacticpurpose.aether_reactor.desc" },
+    "frame": "goal",
+    "icon": { "count": 1, "id": "galacticpurpose:aether_reactor_core" },
+    "title": { "translate": "advancement.galacticpurpose.aether_reactor.title" }
+  },
+  "requirements": [["has_reactor"]]
+}

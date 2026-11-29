@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:smelting",
+  "ingredient": {
+    "item": "galacticpurpose:ember_cap_mushroom"
+  },
+  "result": {
+    "id": "galacticpurpose:roasted_ember_cap"
+  },
+  "experience": 0.5,
+  "cookingtime": 200
+}

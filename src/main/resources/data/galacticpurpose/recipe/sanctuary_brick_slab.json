@@ -1,0 +1,15 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "###"
+  ],
+  "key": {
+    "#": {
+      "item": "galacticpurpose:sanctuary_bricks"
+    }
+  },
+  "result": {
+    "id": "galacticpurpose:sanctuary_brick_slab",
+    "count": 6
+  }
+}

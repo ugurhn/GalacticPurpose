@@ -63,12 +63,12 @@ public class InterstellarShipRenderer extends EntityRenderer<InterstellarShipEnt
 				&& ship == mc.player.getVehicle();
 
 		int fullBright = 0x00F000F0;
-		float legDeploy = ship.legDeploy();
-		float thrust = ship.thrustVisual();
+		float legDeploy = Mth.lerp(partialTick, ship.clientLegDeployO(), ship.legDeploy());
+		float thrust = Mth.lerp(partialTick, ship.clientThrustO(), ship.thrustVisual());
 		float yaw = Mth.rotLerp(partialTick, ship.yRotO, ship.getYRot());
 		float pitchDeg = Mth.lerp(partialTick, ship.clientPitchO(), ship.pitchDeg());
 		float rollDeg = Mth.lerp(partialTick, ship.clientRollO(), ship.rollDeg());
-		float vectorDeg = ship.syncedVectorAngle();
+		float vectorDeg = Mth.lerp(partialTick, ship.clientVectorAngleO(), ship.syncedVectorAngle());
 		int mode = ship.shipMode();
 
 		poseStack.pushPose();
@@ -86,8 +86,8 @@ public class InterstellarShipRenderer extends EntityRenderer<InterstellarShipEnt
 			VertexConsumer vc = buffers.getBuffer(RenderType.entityCutoutNoCull(TEX_HULL));
 			PoseStack.Pose p = poseStack.last();
 
-			// Main belly keel deck (always visible)
-			drawTexturedBox(vc, p, -1.70f, 0.72f, -2.55f, 1.70f, 1.42f, 2.00f, packedLight, 232, 236, 242);
+			// Main belly keel deck (strictly separated above y=0.735 heatshield to eliminate underside Z-fighting!)
+			drawTexturedBox(vc, p, -1.70f, 0.74f, -2.55f, 1.70f, 1.42f, 2.00f, packedLight, 232, 236, 242);
 
 			// Upper hull: full sealed outer carapace in 3rd-person; enclosed rear cabin + canopy frame behind seat in 1st-person!
 			if (!firstPersonPilot) {
@@ -103,12 +103,12 @@ public class InterstellarShipRenderer extends EntityRenderer<InterstellarShipEnt
 
 			// Sleek aerodynamic nose bevel & side shoulders (frames true rectangular windshield cleanly!)
 			drawWedge(vc, p,
-					-1.65f, 0.72f, 2.00f, 1.65f, 1.42f,
-					-1.26f, 0.88f, 3.85f, 1.26f, 1.38f,
+					-1.65f, 0.74f, 2.00f, 1.65f, 1.42f,
+					-1.26f, 0.89f, 3.85f, 1.26f, 1.38f,
 					packedLight, 222, 226, 234);
 			drawWedge(vc, p,
-					-1.26f, 0.88f, 3.85f, 1.26f, 1.38f,
-					-0.55f, 0.96f, 4.78f, 0.55f, 1.18f,
+					-1.26f, 0.89f, 3.85f, 1.26f, 1.38f,
+					-0.55f, 0.97f, 4.78f, 0.55f, 1.18f,
 					packedLight, 208, 212, 220);
 
 			// Canopy left/right armored cheek pillars (keeps 1st-person A-pillar framing crisp)
@@ -164,22 +164,45 @@ public class InterstellarShipRenderer extends EntityRenderer<InterstellarShipEnt
 					3.42f, 1.04f, -2.15f, 3.42f, 1.04f, -0.95f,
 					3.72f, 2.30f, -1.65f, 3.72f, 2.30f, -2.35f,
 					-0.95f, -0.25f, 0.0f, 2.0f, 1.5f, packedLight, 200, 204, 214);
+			// Deflecting aerodynamic rear elevon control surfaces reacting to pitch & roll!
+			float leftElevon = Mth.clamp(-pitchDeg * 0.55f + rollDeg * 0.65f, -24.0f, 24.0f);
+			float rightElevon = Mth.clamp(-pitchDeg * 0.55f - rollDeg * 0.65f, -24.0f, 24.0f);
+			poseStack.pushPose();
+			poseStack.translate(-2.75f, 0.90f, -2.15f);
+			poseStack.mulPose(Axis.XP.rotationDegrees(leftElevon));
+			drawTexturedBox(vc, poseStack.last(), -1.15f, -0.08f, -0.45f, 1.05f, 0.08f, 0.02f, packedLight, 190, 200, 215);
+			poseStack.popPose();
+			poseStack.pushPose();
+			poseStack.translate(2.75f, 0.90f, -2.15f);
+			poseStack.mulPose(Axis.XP.rotationDegrees(rightElevon));
+			drawTexturedBox(vc, poseStack.last(), -1.05f, -0.08f, -0.45f, 1.15f, 0.08f, 0.02f, packedLight, 190, 200, 215);
+			poseStack.popPose();
 		}
 
 		// =========================================================================
-		// PASS 3: Thermal Re-entry Heatshield Tiles & Nose Cap
+		// PASS 3: Thermal Re-entry Heatshield Tiles & Nose Cap (Glowing During Re-entry!)
 		// =========================================================================
 		{
 			VertexConsumer vc = buffers.getBuffer(RenderType.entityCutoutNoCull(TEX_HEATSHIELD));
 			PoseStack.Pose p = poseStack.last();
+			float heatGlow = (mode == InterstellarShipEntity.MODE_AUTO_DESCENT && ship.groundAltitude() > 10.0f)
+				? Mth.clamp((ship.groundAltitude() - 10.0f) / 30.0f, 0.0f, 1.0f)
+				: (mode == InterstellarShipEntity.MODE_ORBITAL_ASCENT && ship.syncedAscentTicks() > 100 && ship.syncedAscentTicks() < 260 ? 0.55f : 0.0f);
+			int shieldLight = heatGlow > 0.1f ? fullBright : packedLight;
+			int sr = Math.round(Mth.lerp(heatGlow, 210.0f, 255.0f));
+			int sg = Math.round(Mth.lerp(heatGlow, 215.0f, 118.0f));
+			int sb = Math.round(Mth.lerp(heatGlow, 222.0f, 44.0f));
 
-			drawTexturedBox(vc, p, -1.62f, 0.62f, -2.45f, 1.62f, 0.72f, 1.95f, packedLight, 210, 215, 222);
+			drawTexturedBox(vc, p, -1.62f, 0.62f, -2.45f, 1.62f, 0.73f, 1.95f, shieldLight, sr, sg, sb);
 			drawWedge(vc, p,
-					-1.52f, 0.62f, 1.95f, 1.52f, 0.72f,
-					-0.52f, 0.88f, 4.78f, 0.52f, 0.96f,
-					packedLight, 205, 210, 218);
-			// Dark charcoal armored nose cone tip
-			drawTexturedBox(vc, p, -0.50f, 0.96f, 4.74f, 0.50f, 1.16f, 5.00f, packedLight, 70, 74, 82);
+					-1.52f, 0.62f, 1.95f, 1.52f, 0.73f,
+					-0.52f, 0.87f, 4.74f, 0.52f, 0.95f,
+					shieldLight, sr, sg, sb);
+			// Dark charcoal armored nose cone tip (glows incandescent orange during re-entry)
+			drawTexturedBox(vc, p, -0.50f, 0.96f, 4.74f, 0.50f, 1.16f, 5.00f, shieldLight,
+				Math.round(Mth.lerp(heatGlow, 70.0f, 255.0f)),
+				Math.round(Mth.lerp(heatGlow, 74.0f, 145.0f)),
+				Math.round(Mth.lerp(heatGlow, 82.0f, 65.0f)));
 		}
 
 		// =========================================================================
@@ -299,45 +322,56 @@ public class InterstellarShipRenderer extends EntityRenderer<InterstellarShipEnt
 			if (!firstPersonPilot) {
 				drawTexturedBox(vc, p, -0.58f, 2.18f, -0.95f, 0.58f, 2.23f, 0.85f, fullBright, 185, 240, 255);
 			}
+			// Aerospace Navigation Beacons: Port Red, Starboard Green, and periodic White Anti-Collision Strobe!
+			boolean navPulse = ((ship.tickCount / 14) % 2) == 0;
+			boolean strobeOn = (ship.tickCount % 26) < 3;
+			int navBrightness = navPulse ? 255 : 135;
+			drawTexturedBox(vc, p, -4.16f, 0.86f, -2.05f, -3.96f, 1.02f, -1.72f, fullBright, navBrightness, 36, 36);
+			drawTexturedBox(vc, p, 3.96f, 0.86f, -2.05f, 4.16f, 1.02f, -1.72f, fullBright, 36, navBrightness, 84);
+			if (strobeOn && !firstPersonPilot) {
+				drawTexturedBox(vc, p, -0.14f, 2.28f, -2.18f, 0.14f, 2.46f, -1.90f, fullBright, 255, 255, 255);
+			}
 		}
 
 		// =========================================================================
-		// PASS 8: Animated Deployable Landing Skids & Hydro-Pontoons
+		// PASS 8: Articulated Folding Hydraulic Landing Skids & Hydro-Pontoons
 		// =========================================================================
 		if (legDeploy > 0.04f) {
 			VertexConsumer vc = buffers.getBuffer(RenderType.entityCutoutNoCull(TEX_TITANIUM));
-			PoseStack.Pose p = poseStack.last();
 			float dropY = 0.65f * legDeploy;
 			float skidY = 0.62f - dropY;
+			float foldAngle = (1.0f - legDeploy) * 68.0f;
 
 			float[][] legs = {
-					{-1.25f, 2.05f, -1.25f, 2.25f},
-					{1.25f, 2.05f, 1.25f, 2.25f},
-					{-2.25f, -1.60f, -2.45f, -1.85f},
-					{2.25f, -1.60f, 2.45f, -1.85f}
+					{-1.25f, 2.05f, -1.25f, 2.25f, -1.0f},
+					{1.25f, 2.05f, 1.25f, 2.25f, 1.0f},
+					{-2.25f, -1.60f, -2.45f, -1.85f, -1.0f},
+					{2.25f, -1.60f, 2.45f, -1.85f, 1.0f}
 			};
 			for (float[] leg : legs) {
-				drawTexturedBox(vc, p,
-						Math.min(leg[0], leg[2]) - 0.12f, skidY + 0.08f, Math.min(leg[1], leg[3]) - 0.12f,
-						Math.max(leg[0], leg[2]) + 0.12f, 0.72f, Math.max(leg[1], leg[3]) + 0.12f,
-						packedLight, 140, 150, 165);
-				drawTexturedBox(vc, p,
-						leg[2] - 0.34f, skidY - 0.04f, leg[3] - 0.52f,
-						leg[2] + 0.34f, skidY + 0.08f, leg[3] + 0.52f,
-						packedLight, 195, 205, 220);
+				poseStack.pushPose();
+				poseStack.translate(leg[0], 0.72f, leg[1]);
+				poseStack.mulPose(Axis.ZP.rotationDegrees(leg[4] * foldAngle));
+				PoseStack.Pose lp = poseStack.last();
+				drawTexturedBox(vc, lp, -0.12f, -dropY + 0.04f, -0.12f, 0.12f, 0.02f, 0.12f, packedLight, 140, 150, 165);
+				// Secondary diagonal piston actuator
+				drawTexturedBox(vc, lp, -0.07f * leg[4], -dropY * 0.65f, -0.07f, 0.18f * leg[4], -0.06f, 0.07f, packedLight, 195, 165, 95);
+				drawTexturedBox(vc, lp, -0.34f, -dropY - 0.08f, -0.52f, 0.34f, -dropY + 0.04f, 0.52f, packedLight, 195, 205, 220);
+				poseStack.popPose();
 			}
 
 			if (ship.hydroPontoon()) {
+				PoseStack.Pose p = poseStack.last();
 				drawTexturedBox(vc, p, -2.65f, skidY - 0.08f, -2.20f, -2.05f, skidY + 0.16f, 2.35f, packedLight, 95, 195, 230);
 				drawTexturedBox(vc, p, 2.05f, skidY - 0.08f, -2.20f, 2.65f, skidY + 0.16f, 2.35f, packedLight, 95, 195, 230);
 			}
 		}
 
 		// =========================================================================
-		// PASS 9: Lean Vectoring Plasma Plumes (reduced segments for silky FPS)
+		// PASS 9: High-FPS Vectoring Plasma Plumes (Zero-sort ENERGY_GLOW shader!)
 		// =========================================================================
 		if (thrust > 0.02f) {
-			VertexConsumer glowVc = buffers.getBuffer(RenderType.lightning());
+			VertexConsumer glowVc = buffers.getBuffer(SphereMeshHelper.ENERGY_GLOW);
 			float flicker = 0.88f + 0.22f * Mth.sin((ship.tickCount + partialTick) * 1.45f);
 			float plumeLen = (mode == InterstellarShipEntity.MODE_COUNTDOWN ? 1.8f : 4.2f) * thrust * flicker;
 			int plumeAlpha = mode == InterstellarShipEntity.MODE_COUNTDOWN ? 165 : 225;

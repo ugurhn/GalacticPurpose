@@ -1,0 +1,33 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "ASA",
+    "TFO",
+    "AQA"
+  ],
+  "key": {
+    "A": {
+      "item": "galacticpurpose:aetherium_crystal"
+    },
+    "S": {
+      "item": "galacticpurpose:sanctuary_blossom"
+    },
+    "T": {
+      "item": "galacticpurpose:ark_titanium_ingot"
+    },
+    "F": {
+      "item": "galacticpurpose:flora_oxygenator"
+    },
+    "O": {
+      "item": "galacticpurpose:atmosphere_condenser"
+    },
+    "Q": {
+      "item": "galacticpurpose:quantum_crystal"
+    }
+  },
+  "result": {
+    "id": "galacticpurpose:ark_biosphere_core",
+    "count": 1
+  }
+}

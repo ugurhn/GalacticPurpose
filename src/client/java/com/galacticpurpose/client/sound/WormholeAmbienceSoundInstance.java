@@ -79,17 +79,17 @@ public class WormholeAmbienceSoundInstance extends AbstractTickableSoundInstance
 		}
 
 		float norm = Mth.clamp(1.0f - (float) (dist / maxRange), 0.0f, 1.0f);
-		// Flatter perceptual power curve (0.80) keeps sound loud & full even 30-70 blocks away!
-		float falloff = (float) Math.pow(norm, 0.80);
-		float tierGain = colossal ? 2.60f : 1.95f;
+		// Smooth OpenAL-safe perceptual curve strictly <= 0.94f so distance attenuation is audible across the entire radius!
+		float falloff = (float) Math.pow(norm, 1.25);
+		float tierGain = colossal ? 0.88f : 0.70f;
 		float stateGain = switch (state) {
-			case UNSTABLE -> 1.35f;
-			case OPEN -> 1.15f;
-			case CHARGING -> 0.85f + 0.30f * (core.chargePercent() / 100.0f);
-			case SHUTTING_DOWN -> 0.72f;
+			case UNSTABLE -> 1.06f;
+			case OPEN -> 0.95f;
+			case CHARGING -> 0.65f + 0.30f * (core.chargePercent() / 100.0f);
+			case SHUTTING_DOWN -> 0.58f;
 			case IDLE -> 0.0f;
 		};
-		this.volume = Math.max(0.01f, falloff * tierGain * stateGain);
+		this.volume = Mth.clamp(falloff * tierGain * stateGain, 0.01f, 0.94f);
 
 		long gt = level.getGameTime();
 		float tempFrac = Mth.clamp(core.tempCelsius() / 10_000.0f, 0.0f, 1.0f);

@@ -9,7 +9,7 @@ import net.minecraft.util.Mth;
 public final class StarshipFlightPhysics {
 	public static final int COUNTDOWN_TICKS = 200;
 	public static final int ASCENT_DURATION_TICKS = 900;
-	public static final int CRUISE_DURATION_TICKS = 1800;
+	public static final int CRUISE_DURATION_TICKS = 600;
 	public static final int REENTRY_DURATION_TICKS = 55;
 	public static final double TRANSIT_CORRIDOR_KM = 12_000.0;
 	public static final double PLANET_RADIUS_KM = 7_000.0;
@@ -103,8 +103,8 @@ public final class StarshipFlightPhysics {
 			float prevVectorAngleDeg
 	) {
 		if (distAlongTarget > 26.0 && altAboveGround > 18.0) {
-			double vFwd = Mth.lerp(0.12, currentFwdSpeed, 1.15);
-			double desiredVy = altAboveGround > 30.0 ? -0.78 : -0.54;
+			double vFwd = Mth.lerp(0.12, currentFwdSpeed, 1.08);
+			double desiredVy = altAboveGround > 45.0 ? -0.68 : (altAboveGround > 26.0 ? -0.54 : -0.44);
 			double vVert = Mth.lerp(0.14, currentVertSpeed, desiredVy);
 			float pitch = Mth.lerp(0.14f, prevPitchDeg, -18.0f);
 			float gimbal = Mth.lerp(0.14f, prevVectorAngleDeg, 0.0f);

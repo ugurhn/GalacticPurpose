@@ -1,0 +1,26 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "QQQ",
+    "BFB",
+    "QLQ"
+  ],
+  "key": {
+    "Q": {
+      "item": "galacticpurpose:quantum_crystal"
+    },
+    "B": {
+      "item": "galacticpurpose:exotic_bio_fuel"
+    },
+    "F": {
+      "item": "galacticpurpose:starship_fuel_cell"
+    },
+    "L": {
+      "item": "galacticpurpose:lead_ingot"
+    }
+  },
+  "result": {
+    "id": "galacticpurpose:plasma_fuel_cell",
+    "count": 2
+  }
+}

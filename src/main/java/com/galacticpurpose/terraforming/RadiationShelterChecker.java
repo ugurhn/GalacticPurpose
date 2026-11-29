@@ -18,15 +18,15 @@ import java.util.Set;
  * AND quantifies partial radiation leakage whenever walls, corners, roofs, or open doors leave gaps.
  */
 public final class RadiationShelterChecker {
-	private static final int ROOM_RADIUS_XZ = 7;
-	private static final int ROOM_MAX_UP = 8;
-	private static final int ROOM_MAX_DOWN = 4;
-	private static final int MAX_FLOOD_CELLS = 650;
+	private static final int ROOM_RADIUS_XZ = 14;
+	private static final int ROOM_MAX_UP = 10;
+	private static final int ROOM_MAX_DOWN = 6;
+	private static final int MAX_FLOOD_CELLS = 2200;
 	private static final int DEEP_COVER_SOLID_BLOCKS = 16;
 
 	private static final int RAY_COUNT = 66;
 	private static final double[][] RAY_DIRS = buildFibonacciDirections(RAY_COUNT);
-	private static final double RAY_MAX_DIST = 9.5;
+	private static final double RAY_MAX_DIST = 13.5;
 	private static final double RAY_STEP = 0.25;
 
 	public enum ShelterStatus {
@@ -73,6 +73,37 @@ public final class RadiationShelterChecker {
 
 	public static boolean isPositionShielded(ServerLevel level, BlockPos eyePos) {
 		return evaluateShelter(level, eyePos).isFullySealed();
+	}
+
+	/**
+	 * Lightweight O(height) overhead shielding check for high-frequency storm VFX particles (no 3D BFS/raycast).
+	 */
+	public static boolean isFastOverheadShielded(ServerLevel level, BlockPos pos) {
+		if (!level.canSeeSky(pos)) {
+			int maxY = Math.min(level.getMaxBuildHeight() - 1, pos.getY() + 18);
+			for (int y = pos.getY() + 1; y <= maxY; y++) {
+				BlockState st = level.getBlockState(new BlockPos(pos.getX(), y, pos.getZ()));
+				if (isLeadShieldBlock(st) || st.isSolidRender(level, new BlockPos(pos.getX(), y, pos.getZ()))) {
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
+	private static boolean isBackedByLeadShield(ServerLevel level, BlockPos start, Direction dir) {
+		// Check along outward direction and UP up to 4 blocks to distinguish interior equipment from exterior stone walls
+		for (int step = 1; step <= 4; step++) {
+			BlockPos probe = start.relative(dir, step);
+			BlockState st = level.getBlockState(probe);
+			if (isLeadShieldBlock(st)) {
+				return true;
+			}
+			if (isExposedColumnToSky(level, probe)) {
+				return false;
+			}
+		}
+		return false;
 	}
 
 	public static ShelterAssessment evaluateShelter(ServerLevel level, BlockPos eyePos) {
@@ -125,7 +156,9 @@ public final class RadiationShelterChecker {
 					continue;
 				}
 				if (isOpaqueBarrier(level, next, state)) {
-					if (dir != Direction.DOWN) {
+					// Interior chests, machines, and furnaces inside a sealed Lead bunker must NOT falsify shielding!
+					// Only count as an exterior non-lead wall breach if no Lead shield backs it before hitting open sky.
+					if (dir != Direction.DOWN && !isBackedByLeadShield(level, next, dir)) {
 						nonLeadUpperBoundaryHits++;
 					}
 					continue;
@@ -155,6 +188,7 @@ public final class RadiationShelterChecker {
 		double cz = eyePos.getZ() + 0.5;
 
 		for (double[] dir : RAY_DIRS) {
+			boolean downwardGroundRay = dir[1] < -0.18;
 			boolean hitShield = false;
 			boolean hitNonLead = false;
 			boolean leakedToSky = false;
@@ -169,10 +203,16 @@ public final class RadiationShelterChecker {
 					break;
 				}
 				if (isOpaqueBarrier(level, p, st)) {
+					// Solar CME radiation comes from the sky/horizon, NOT through solid planetary bedrock beneath a bunker floor!
+					if (downwardGroundRay && p.getY() <= eyePos.getY() - 1) {
+						hitShield = true;
+						break;
+					}
+					// Radiation penetrates ordinary horizontal/overhead furniture; keep marching to see if a Lead wall backs it!
 					hitNonLead = true;
-					break;
+					continue;
 				}
-				// Stepping into open sky air BEFORE hitting a shield/barrier means this ray exited a hole/breach!
+				// Stepping into open sky air BEFORE hitting a shield means this ray exited a hole/unshielded wall!
 				if (isExposedColumnToSky(level, p)) {
 					leakedToSky = true;
 					if (sampleBreach == null) {

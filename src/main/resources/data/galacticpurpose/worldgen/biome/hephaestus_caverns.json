@@ -1,0 +1,67 @@
+{
+  "carvers": {
+    "air": [
+      "galacticpurpose:planet_cave",
+      "galacticpurpose:planet_cave_deep",
+      "galacticpurpose:planet_canyon"
+    ]
+  },
+  "downfall": 0.0,
+  "effects": {
+    "fog_color": 6101510,
+    "sky_color": 1903622,
+    "water_color": 11229206,
+    "water_fog_color": 4135440,
+    "particle": {
+      "options": {
+        "type": "minecraft:flame"
+      },
+      "probability": 0.008
+    }
+  },
+  "features": [
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [
+      "galacticpurpose:ore_thermal_shard",
+      "galacticpurpose:ore_ignis",
+      "galacticpurpose:ember_ash_patch"
+    ],
+    [
+      "galacticpurpose:ember_cap_patch"
+    ],
+    [],
+    [],
+    []
+  ],
+  "has_precipitation": false,
+  "spawn_costs": {},
+  "spawners": {
+    "ambient": [],
+    "axolotls": [],
+    "creature": [],
+    "misc": [],
+    "monster": [
+      {
+        "type": "galacticpurpose:pyroclast_golem",
+        "weight": 18,
+        "minCount": 1,
+        "maxCount": 2
+      },
+      {
+        "type": "galacticpurpose:basalt_stalker",
+        "weight": 14,
+        "minCount": 1,
+        "maxCount": 2
+      }
+    ],
+    "underground_water_creature": [],
+    "water_ambient": [],
+    "water_creature": []
+  },
+  "temperature": 2.0
+}

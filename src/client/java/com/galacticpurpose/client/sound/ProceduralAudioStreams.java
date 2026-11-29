@@ -697,4 +697,131 @@ public final class ProceduralAudioStreams {
 			this.closed = true;
 		}
 	}
+
+	/**
+	 * Distinct clean magnetohydrodynamic plasma turbine hum for active 7x7x7 Ultimate Aether Reactors.
+	 */
+	public static final class AetherTurbineStream implements AudioStream {
+		private long sampleIndex = 0L;
+		private boolean closed = false;
+
+		@Override
+		public AudioFormat getFormat() {
+			return MONO_16_PCM;
+		}
+
+		@Override
+		public ByteBuffer read(int size) {
+			if (this.closed) {
+				return null;
+			}
+			int sampleCount = Math.max(256, size / 2);
+			ByteBuffer buf = BufferUtils.createByteBuffer(sampleCount * 2);
+			for (int i = 0; i < sampleCount; i++) {
+				double t = this.sampleIndex / (double) SAMPLE_RATE;
+				this.sampleIndex++;
+				double fadeIn = Math.min(1.0, t / 0.8);
+				double mod = 0.82 + 0.18 * Math.sin(2.0 * Math.PI * 0.35 * t);
+				// Clean 60Hz/120Hz/240Hz harmonic turbine rotor + subtle crystalline 528Hz aether shimmer
+				double rotor = Math.sin(2.0 * Math.PI * 60.0 * t) * 0.36
+					+ Math.sin(2.0 * Math.PI * 120.0 * t) * 0.24 * mod
+					+ Math.sin(2.0 * Math.PI * 240.0 * t) * 0.12
+					+ Math.sin(2.0 * Math.PI * 528.0 * t + 0.15 * Math.sin(2.0 * Math.PI * 1.1 * t)) * 0.055 * mod;
+				double out = Math.tanh(rotor * 1.05) * 0.68 * fadeIn;
+				short pcm = (short) Math.max(-32767, Math.min(32767, Math.round(out * 32767.0)));
+				buf.putShort(pcm);
+			}
+			buf.flip();
+			return buf;
+		}
+
+		@Override
+		public void close() {
+			this.closed = true;
+		}
+	}
+
+	/**
+	 * Dimension-specific atmospheric soundscape:
+	 * 0 = Mars thin dust wind, 1 = Hephaestus volcanic tremor, 2 = Pelagia deep abyssal current,
+	 * 3 = Nyx cryogenic void drone, 4 = Sanctuary tranquil harmonic breeze.
+	 */
+	public static final class PlanetaryAmbienceStream implements AudioStream {
+		private final int profile;
+		private long sampleIndex = 0L;
+		private double lp1 = 0.0;
+		private double lp2 = 0.0;
+		private int rng;
+		private boolean closed = false;
+
+		public PlanetaryAmbienceStream(int profile) {
+			this.profile = profile;
+			this.rng = 0x243F6A88 ^ (profile * 0x9E3779B9);
+		}
+
+		@Override
+		public AudioFormat getFormat() {
+			return MONO_16_PCM;
+		}
+
+		@Override
+		public ByteBuffer read(int size) {
+			if (this.closed) {
+				return null;
+			}
+			int sampleCount = Math.max(256, size / 2);
+			ByteBuffer buf = BufferUtils.createByteBuffer(sampleCount * 2);
+			for (int i = 0; i < sampleCount; i++) {
+				double t = this.sampleIndex / (double) SAMPLE_RATE;
+				this.sampleIndex++;
+				double fadeIn = Math.min(1.0, t / 1.5);
+				this.rng ^= (this.rng << 13);
+				this.rng ^= (this.rng >>> 17);
+				this.rng ^= (this.rng << 5);
+				double white = this.rng / (double) Integer.MAX_VALUE;
+				double gust = 0.55 + 0.45 * Math.sin(2.0 * Math.PI * 0.08 * t + Math.sin(2.0 * Math.PI * 0.03 * t));
+
+				double sample;
+				switch (this.profile) {
+					case 1 -> { // Hephaestus: deep subterranean volcanic rumble + warm hiss
+						this.lp1 = this.lp1 * 0.992 + white * 0.008;
+						this.lp2 = this.lp2 * 0.960 + white * 0.040;
+						sample = this.lp1 * 4.5 * gust + Math.sin(2.0 * Math.PI * 38.0 * t) * 0.16 * gust + this.lp2 * 0.35;
+					}
+					case 2 -> { // Pelagia: deep oceanic current wash + occasional distant hull sonar ping
+						this.lp1 = this.lp1 * 0.988 + white * 0.012;
+						double cycle = t % 9.0;
+						double ping = cycle < 1.2 ? Math.sin(2.0 * Math.PI * 660.0 * cycle) * Math.exp(-cycle * 3.8) * 0.10 : 0.0;
+						sample = this.lp1 * 3.2 * gust + Math.sin(2.0 * Math.PI * 52.0 * t) * 0.12 + ping;
+					}
+					case 3 -> { // Nyx: eerie glacial sub-bass & crystalline high harmonic
+						this.lp1 = this.lp1 * 0.990 + white * 0.010;
+						double crystal = (Math.sin(2.0 * Math.PI * 396.0 * t) + Math.sin(2.0 * Math.PI * 396.6 * t)) * 0.032 * gust;
+						sample = Math.sin(2.0 * Math.PI * 41.2 * t) * 0.18 + this.lp1 * 2.1 + crystal;
+					}
+					case 4 -> { // Sanctuary: soft airy breeze + gentle major-fifth celestial pad
+						this.lp1 = this.lp1 * 0.975 + white * 0.025;
+						double pad = (Math.sin(2.0 * Math.PI * 196.0 * t) * 0.055 + Math.sin(2.0 * Math.PI * 293.66 * t) * 0.038) * gust;
+						sample = this.lp1 * 1.45 * gust + pad;
+					}
+					default -> { // Mars: thin dusty whistling desert wind
+						this.lp1 = this.lp1 * 0.972 + white * 0.028;
+						this.lp2 = this.lp2 * 0.993 + this.lp1 * 0.007;
+						double whistle = Math.sin(2.0 * Math.PI * (260.0 + 35.0 * gust) * t) * 0.028 * gust;
+						sample = (this.lp1 - this.lp2) * 2.6 * gust + this.lp2 * 1.8 + whistle;
+					}
+				}
+				double out = Math.tanh(sample * 0.85) * 0.42 * fadeIn;
+				short pcm = (short) Math.max(-32767, Math.min(32767, Math.round(out * 32767.0)));
+				buf.putShort(pcm);
+			}
+			buf.flip();
+			return buf;
+		}
+
+		@Override
+		public void close() {
+			this.closed = true;
+		}
+	}
 }

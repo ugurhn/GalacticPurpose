@@ -19,7 +19,12 @@ public class ErebusDimensionEffects extends DimensionSpecialEffects {
 	@Override
 	public Vec3 getBrightnessDependentFogColor(Vec3 biomeFogColor, float daylight) {
 		float factor = this.permanentNightLight ? 1.0f : (0.55f + 0.45f * daylight);
-		return this.fogBaseColor.scale(factor);
+		// Respect per-biome fog color while keeping planetary atmospheric tint cohesive
+		return new Vec3(
+			(this.fogBaseColor.x * 0.55 + biomeFogColor.x * 0.45) * factor,
+			(this.fogBaseColor.y * 0.55 + biomeFogColor.y * 0.45) * factor,
+			(this.fogBaseColor.z * 0.55 + biomeFogColor.z * 0.45) * factor
+		);
 	}
 
 	@Override

@@ -1,0 +1,26 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "IRI",
+    "ICI",
+    "IGI"
+  ],
+  "key": {
+    "I": {
+      "item": "galacticpurpose:ignis_ingot"
+    },
+    "R": {
+      "item": "minecraft:redstone_block"
+    },
+    "C": {
+      "item": "galacticpurpose:lead_energy_cell"
+    },
+    "G": {
+      "item": "minecraft:gold_ingot"
+    }
+  },
+  "result": {
+    "id": "galacticpurpose:ignis_energy_cell",
+    "count": 1
+  }
+}

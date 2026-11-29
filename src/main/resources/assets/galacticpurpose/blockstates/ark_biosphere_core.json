@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "lit=false": {
+      "model": "galacticpurpose:block/ark_biosphere_core_off"
+    },
+    "lit=true": {
+      "model": "galacticpurpose:block/ark_biosphere_core_on"
+    }
+  }
+}

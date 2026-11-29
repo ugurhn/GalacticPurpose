@@ -1,0 +1,16 @@
+{
+  "parent": "galacticpurpose:wormhole_core",
+  "criteria": {
+    "has_drone": {
+      "conditions": { "items": [{ "items": "galacticpurpose:wormhole_cargo_drone" }] },
+      "trigger": "minecraft:inventory_changed"
+    }
+  },
+  "display": {
+    "description": { "translate": "advancement.galacticpurpose.wormhole_drone.desc" },
+    "frame": "task",
+    "icon": { "count": 1, "id": "galacticpurpose:wormhole_cargo_drone" },
+    "title": { "translate": "advancement.galacticpurpose.wormhole_drone.title" }
+  },
+  "requirements": [["has_drone"]]
+}

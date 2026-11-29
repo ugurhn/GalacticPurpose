@@ -1,0 +1,22 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "CRC",
+    "LLL"
+  ],
+  "key": {
+    "C": {
+      "item": "minecraft:copper_ingot"
+    },
+    "R": {
+      "item": "minecraft:redstone"
+    },
+    "L": {
+      "item": "galacticpurpose:lead_ingot"
+    }
+  },
+  "result": {
+    "id": "galacticpurpose:flux_cable",
+    "count": 8
+  }
+}

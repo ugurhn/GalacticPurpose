@@ -1,0 +1,16 @@
+{
+  "parent": "galacticpurpose:root",
+  "criteria": {
+    "has_blueprint": {
+      "conditions": { "items": [{ "items": "galacticpurpose:starship_blueprint" }] },
+      "trigger": "minecraft:inventory_changed"
+    }
+  },
+  "display": {
+    "description": { "translate": "advancement.galacticpurpose.horizon_lander.desc" },
+    "frame": "goal",
+    "icon": { "count": 1, "id": "galacticpurpose:starship_blueprint" },
+    "title": { "translate": "advancement.galacticpurpose.horizon_lander.title" }
+  },
+  "requirements": [["has_blueprint"]]
+}

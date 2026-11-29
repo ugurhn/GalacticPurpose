@@ -1,0 +1,30 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "AEA",
+    "FBF",
+    "QEQ"
+  ],
+  "key": {
+    "A": {
+      "item": "galacticpurpose:aetherium_crystal"
+    },
+    "E": {
+      "item": "galacticpurpose:ark_energy_cell"
+    },
+    "F": {
+      "item": "galacticpurpose:fusion_core"
+    },
+    "B": {
+      "item": "galacticpurpose:bio_stabilizer"
+    },
+    "Q": {
+      "item": "galacticpurpose:quantum_crystal"
+    }
+  },
+  "result": {
+    "id": "galacticpurpose:protostar_ignition_seed",
+    "count": 1
+  }
+}

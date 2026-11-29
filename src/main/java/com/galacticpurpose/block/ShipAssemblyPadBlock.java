@@ -42,6 +42,15 @@ public class ShipAssemblyPadBlock extends Block {
 			return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
 		}
 		if (level instanceof ServerLevel serverLevel) {
+			if (!player.isCreative()
+				&& !com.galacticpurpose.power.PowerMultiblockValidator.isPartOfValidShipyard(serverLevel, pos)) {
+				player.displayClientMessage(
+					Component.translatable("message.galacticpurpose.blueprint_needs_shipyard")
+						.withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD),
+					false
+				);
+				return ItemInteractionResult.CONSUME;
+			}
 			AABB check = new AABB(pos.above()).inflate(4.0, 4.0, 4.0);
 			if (!serverLevel.getEntitiesOfClass(InterstellarShipEntity.class, check).isEmpty()) {
 				player.displayClientMessage(
@@ -61,6 +70,11 @@ public class ShipAssemblyPadBlock extends Block {
 			}
 			serverLevel.sendParticles(ParticleTypes.ELECTRIC_SPARK, pos.getX() + 0.5, pos.getY() + 1.8, pos.getZ() + 0.5, 45, 2.4, 1.2, 2.4, 0.14);
 			serverLevel.playSound(null, pos, SoundEvents.BEACON_ACTIVATE, SoundSource.BLOCKS, 2.0f, 1.15f);
+			if (player instanceof net.minecraft.server.level.ServerPlayer sp) {
+				com.galacticpurpose.progression.PlayerProgressionState.grant(
+					sp, com.galacticpurpose.progression.MissionProgress.BIT_SHIP_BUILT
+				);
+			}
 			player.displayClientMessage(
 				Component.translatable("message.galacticpurpose.ship_assembled", ship.fuelUnits())
 					.withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD),

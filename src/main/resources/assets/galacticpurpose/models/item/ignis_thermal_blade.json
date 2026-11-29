@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:item/handheld",
+  "textures": {
+    "layer0": "galacticpurpose:item/ignis_thermal_blade"
+  }
+}

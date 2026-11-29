@@ -1,0 +1,29 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "CLC",
+    "BGB",
+    "CKC"
+  ],
+  "key": {
+    "C": {
+      "item": "minecraft:coal_block"
+    },
+    "L": {
+      "item": "galacticpurpose:lead_ingot"
+    },
+    "B": {
+      "item": "minecraft:blaze_powder"
+    },
+    "G": {
+      "item": "minecraft:glass_bottle"
+    },
+    "K": {
+      "item": "minecraft:copper_ingot"
+    }
+  },
+  "result": {
+    "id": "galacticpurpose:refined_kerosene_cell",
+    "count": 1
+  }
+}

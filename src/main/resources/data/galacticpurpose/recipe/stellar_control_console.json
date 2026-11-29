@@ -1,0 +1,30 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "ATA",
+    "CQC",
+    "RRR"
+  ],
+  "key": {
+    "A": {
+      "item": "galacticpurpose:ark_titanium_ingot"
+    },
+    "T": {
+      "item": "galacticpurpose:solar_telemetry_monitor"
+    },
+    "C": {
+      "item": "galacticpurpose:aether_reactor_coil"
+    },
+    "Q": {
+      "item": "galacticpurpose:quantum_core"
+    },
+    "R": {
+      "item": "minecraft:redstone_block"
+    }
+  },
+  "result": {
+    "id": "galacticpurpose:stellar_control_console",
+    "count": 1
+  }
+}

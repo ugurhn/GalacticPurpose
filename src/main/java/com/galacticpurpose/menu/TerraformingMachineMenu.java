@@ -32,8 +32,8 @@ public class TerraformingMachineMenu extends AbstractContainerMenu {
 		this(
 			syncId,
 			playerInventory,
-			new SimpleContainer(1),
-			new SimpleContainerData(6),
+			new SimpleContainer(2),
+			new SimpleContainerData(7),
 			resolveMachineType(playerInventory, pos),
 			ContainerLevelAccess.create(playerInventory.player.level(), pos)
 		);
@@ -48,8 +48,8 @@ public class TerraformingMachineMenu extends AbstractContainerMenu {
 		ContainerLevelAccess access
 	) {
 		super(ModMenus.TERRAFORMING_MACHINE, syncId);
-		checkContainerSize(machineInventory, 1);
-		checkContainerDataCount(data, 6);
+		checkContainerSize(machineInventory, 2);
+		checkContainerDataCount(data, 7);
 		this.machineInventory = machineInventory;
 		this.data = data;
 		this.machineType = machineType;
@@ -57,11 +57,18 @@ public class TerraformingMachineMenu extends AbstractContainerMenu {
 
 		machineInventory.startOpen(playerInventory.player);
 
-		// Battery slot
-		this.addSlot(new Slot(machineInventory, 0, 12, 46) {
+		// Slot 0: Battery slot
+		this.addSlot(new Slot(machineInventory, 0, 12, 26) {
 			@Override
 			public boolean mayPlace(ItemStack stack) {
 				return EnergyStorage.ITEM.find(stack, ContainerItemContext.withConstant(stack)) != null;
+			}
+		});
+		// Slot 1: Catalyst input slot (3x terraforming boost!)
+		this.addSlot(new Slot(machineInventory, 1, 12, 62) {
+			@Override
+			public boolean mayPlace(ItemStack stack) {
+				return TerraformingMachineBlockEntity.isValidCatalyst(machineType, stack);
 			}
 		});
 
@@ -115,6 +122,10 @@ public class TerraformingMachineMenu extends AbstractContainerMenu {
 		return this.data.get(5) / 10.0f;
 	}
 
+	public boolean isCatalystBoosted() {
+		return this.data.get(6) == 1;
+	}
+
 	@Override
 	public ItemStack quickMoveStack(Player player, int index) {
 		Slot slot = this.slots.get(index);
@@ -125,8 +136,8 @@ public class TerraformingMachineMenu extends AbstractContainerMenu {
 		ItemStack stack = slot.getItem();
 		ItemStack original = stack.copy();
 
-		if (index == 0) {
-			if (!this.moveItemStackTo(stack, 1, 37, true)) {
+		if (index < 2) {
+			if (!this.moveItemStackTo(stack, 2, 38, true)) {
 				return ItemStack.EMPTY;
 			}
 		} else {
@@ -134,11 +145,15 @@ public class TerraformingMachineMenu extends AbstractContainerMenu {
 				if (!this.moveItemStackTo(stack, 0, 1, false)) {
 					return ItemStack.EMPTY;
 				}
-			} else if (index < 28) {
-				if (!this.moveItemStackTo(stack, 28, 37, false)) {
+			} else if (TerraformingMachineBlockEntity.isValidCatalyst(this.machineType, stack)) {
+				if (!this.moveItemStackTo(stack, 1, 2, false)) {
 					return ItemStack.EMPTY;
 				}
-			} else if (!this.moveItemStackTo(stack, 1, 28, false)) {
+			} else if (index < 29) {
+				if (!this.moveItemStackTo(stack, 29, 38, false)) {
+					return ItemStack.EMPTY;
+				}
+			} else if (!this.moveItemStackTo(stack, 2, 29, false)) {
 				return ItemStack.EMPTY;
 			}
 		}

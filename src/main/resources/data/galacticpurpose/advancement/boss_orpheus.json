@@ -1,0 +1,16 @@
+{
+  "parent": "galacticpurpose:nyx_0",
+  "criteria": {
+    "killed_orpheus": {
+      "conditions": { "entity": { "type": "galacticpurpose:orpheus_singularity_sentinel" } },
+      "trigger": "minecraft:player_killed_entity"
+    }
+  },
+  "display": {
+    "description": { "translate": "advancement.galacticpurpose.boss_orpheus.desc" },
+    "frame": "challenge",
+    "icon": { "count": 1, "id": "galacticpurpose:singularity_lens" },
+    "title": { "translate": "advancement.galacticpurpose.boss_orpheus.title" }
+  },
+  "requirements": [["killed_orpheus"]]
+}

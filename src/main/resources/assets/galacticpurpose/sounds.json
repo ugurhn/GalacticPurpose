@@ -68,5 +68,15 @@
     "sounds": [
       { "name": "fabric-sound-api-v1:empty", "stream": true }
     ]
+  },
+  "aether_reactor_ambience": {
+    "sounds": [
+      { "name": "fabric-sound-api-v1:empty", "stream": true }
+    ]
+  },
+  "planetary_ambience": {
+    "sounds": [
+      { "name": "fabric-sound-api-v1:empty", "stream": true }
+    ]
   }
 }

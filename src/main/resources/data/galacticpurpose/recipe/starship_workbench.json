@@ -2,8 +2,8 @@
   "type": "minecraft:crafting_shaped",
   "pattern": [
     "HGH",
-    "THT",
-    "LCL"
+    "ITI",
+    "LRL"
   ],
   "key": {
     "H": {
@@ -12,18 +12,21 @@
     "G": {
       "item": "galacticpurpose:reinforced_viewport_glass"
     },
+    "I": {
+      "item": "minecraft:iron_ingot"
+    },
     "T": {
-      "item": "galacticpurpose:starship_thruster_block"
+      "item": "minecraft:crafting_table"
     },
     "L": {
-      "item": "galacticpurpose:starship_cargo_locker"
+      "item": "galacticpurpose:lead_ingot"
     },
-    "C": {
-      "item": "galacticpurpose:starship_helm"
+    "R": {
+      "item": "minecraft:redstone_block"
     }
   },
   "result": {
-    "id": "galacticpurpose:starship_blueprint",
+    "id": "galacticpurpose:starship_workbench",
     "count": 1
   }
 }

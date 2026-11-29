@@ -1,0 +1,16 @@
+{
+  "variants": {
+    "deployed=false,lit=false": {
+      "model": "galacticpurpose:block/aether_reactor_core"
+    },
+    "deployed=false,lit=true": {
+      "model": "galacticpurpose:block/aether_reactor_core_on"
+    },
+    "deployed=true,lit=false": {
+      "model": "galacticpurpose:block/aether_reactor_core"
+    },
+    "deployed=true,lit=true": {
+      "model": "galacticpurpose:block/aether_reactor_core_on"
+    }
+  }
+}

@@ -3,7 +3,7 @@
 	"id": "galacticpurpose",
 	"version": "${version}",
 	"name": "Galactic Purpose",
-	"description": "A progression, terraforming, solar collapse, and exoplanet add-on designed for Galacticraft 5 on Minecraft 1.21.1.",
+	"description": "A standalone progression, solar collapse, Mars terraforming, physical starship flight, and exoplanet mod for Minecraft 1.21.1 (includes built-in Mars until Galacticraft 5 releases, with full GC5 compatibility planned).",
 	"authors": [
 		"Galactic Purpose Contributors"
 	],

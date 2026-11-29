@@ -1,6 +1,7 @@
 package com.galacticpurpose.client.sky;
 
 import com.galacticpurpose.client.hud.ClientOrbitalTransitState;
+import com.galacticpurpose.stellar.StellarVantageMode;
 import com.galacticpurpose.wormhole.ExoplanetRoute;
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -94,6 +95,16 @@ public final class OrbitalTransitSkyRenderer implements DimensionRenderingRegist
 		boolean reentry = ClientOrbitalTransitState.reentryActive();
 		float entry = ClientOrbitalTransitState.entryProgress();
 		ExoplanetRoute route = ClientOrbitalTransitState.route();
+		StellarVantageMode vantage = ClientOrbitalTransitState.vantageMode();
+
+		if (vantage != StellarVantageMode.NONE) {
+			StellarEventSkyRenderer.render(this.viewMat, this.workMat, this.scratchMat, vantage, reentry, entry, time);
+			RenderSystem.defaultBlendFunc();
+			RenderSystem.enableCull();
+			RenderSystem.disableBlend();
+			RenderSystem.depthMask(true);
+			return;
+		}
 
 		// 1. Deep-space starfield with subtle forward cruise parallax
 		drawDeepSpaceStars(this.viewMat, time, reentry, entry);
@@ -125,9 +136,9 @@ public final class OrbitalTransitSkyRenderer implements DimensionRenderingRegist
 			.translate(0.0f, returning ? Mth.lerp(entry, 2.5f, 1.0f) : 2.5f, wormholeZ);
 		drawRelativisticSpaceWormhole(this.workMat, this.scratchMat, wormholeScale, returning, route, time);
 
-		// 5. Smooth Circular Radial Plasma Corona swelling progressively on Atmospheric Entry / Wormhole Plunge
+		// 5. Smooth Circular Radial Plasma Corona tinted to the actual destination planet (Pelagia blue, Nyx violet, Sanctuary emerald, Hephaestus orange!)
 		if (reentry) {
-			drawSmoothCircularEntryCorona(this.viewMat, returning, entry, time);
+			drawSmoothCircularEntryCorona(this.viewMat, returning, route, entry, time);
 		}
 
 		RenderSystem.defaultBlendFunc();
@@ -136,7 +147,7 @@ public final class OrbitalTransitSkyRenderer implements DimensionRenderingRegist
 		RenderSystem.depthMask(true);
 	}
 
-	private static void drawDeepSpaceStars(Matrix4f view, float time, boolean reentry, float entry) {
+	static void drawDeepSpaceStars(Matrix4f view, float time, boolean reentry, float entry) {
 		float d = 92.0f;
 		RenderSystem.disableCull();
 		BufferBuilder b = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
@@ -147,13 +158,23 @@ public final class OrbitalTransitSkyRenderer implements DimensionRenderingRegist
 			float sy = STAR_Y[i] * d;
 			float sz = STAR_Z[i] * d;
 			float r = 0.15f + (i % 3) * 0.06f;
+			// Camera-radial orthogonal basis for crisp non-skewed stars + forward cruise warp streak
+			float ux = -STAR_Z[i], uz = STAR_X[i];
+			float uLen = Mth.sqrt(ux * ux + uz * uz);
+			if (uLen < 0.001f) { ux = 1.0f; uz = 0.0f; } else { ux /= uLen; uz /= uLen; }
+			float vx = STAR_Y[i] * uz;
+			float vy = STAR_Z[i] * ux - STAR_X[i] * uz;
+			float vz = -STAR_Y[i] * ux;
+			ux *= r; uz *= r;
+			vx *= r; vy *= r; vz *= r;
+
 			int rgb = STAR_RGB[i];
 			int cr = (rgb >> 16) & 0xFF, cg = (rgb >> 8) & 0xFF, cb = rgb & 0xFF;
 			int a = 155 + (i % 95);
-			b.addVertex(view, sx - r, sy - r, sz - streak).setColor(cr, cg, cb, a / 2);
-			b.addVertex(view, sx + r, sy - r, sz + streak).setColor(cr, cg, cb, a);
-			b.addVertex(view, sx + r, sy + r, sz + streak).setColor(cr, cg, cb, a);
-			b.addVertex(view, sx - r, sy + r, sz - streak).setColor(cr, cg, cb, a / 2);
+			b.addVertex(view, sx - ux - vx, sy - vy, sz - uz - vz - streak).setColor(cr, cg, cb, a / 2);
+			b.addVertex(view, sx + ux - vx, sy - vy, sz + uz - vz + streak).setColor(cr, cg, cb, a);
+			b.addVertex(view, sx + ux + vx, sy + vy, sz + uz + vz + streak).setColor(cr, cg, cb, a);
+			b.addVertex(view, sx - ux + vx, sy + vy, sz - uz + vz - streak).setColor(cr, cg, cb, a / 2);
 		}
 		flush(b);
 	}
@@ -171,7 +192,12 @@ public final class OrbitalTransitSkyRenderer implements DimensionRenderingRegist
 
 		PlanetTextureBank.PlanetTextures tex = PlanetTextureBank.getOrCreate(route);
 
-		// Pass 1: 512x256 High-Detail Planetary Surface Globe (ZERO per-frame fractal CPU work!)
+		float spinCos = Mth.cos(time * 0.045f);
+		float spinSin = Mth.sin(time * 0.045f);
+		float cloudSpinCos = Mth.cos(time * 0.087f);
+		float cloudSpinSin = Mth.sin(time * 0.087f);
+
+		// Pass 1: 512x256 High-Detail Planetary Surface Globe with true world-space day/night terminator!
 		RenderSystem.enableCull();
 		RenderSystem.disableBlend();
 		RenderSystem.setShader(GameRenderer::getPositionTexColorShader);
@@ -185,8 +211,8 @@ public final class OrbitalTransitSkyRenderer implements DimensionRenderingRegist
 				float u1 = (float) (lo + 1) / LON;
 				float[] p00 = SPHERE[la][lo], p10 = SPHERE[la + 1][lo], p11 = SPHERE[la + 1][lo + 1], p01 = SPHERE[la][lo + 1];
 
-				int l00 = surfaceSunlight(p00, route), l01 = surfaceSunlight(p01, route);
-				int l11 = surfaceSunlight(p11, route), l10 = surfaceSunlight(p10, route);
+				int l00 = surfaceSunlight(p00, spinCos, spinSin, route), l01 = surfaceSunlight(p01, spinCos, spinSin, route);
+				int l11 = surfaceSunlight(p11, spinCos, spinSin, route), l10 = surfaceSunlight(p10, spinCos, spinSin, route);
 
 				b.addVertex(mat, p00[0] * radius, p00[1] * radius, p00[2] * radius).setUv(u0, v0).setColor(l00, l00, l00, 255);
 				b.addVertex(mat, p01[0] * radius, p01[1] * radius, p01[2] * radius).setUv(u1, v0).setColor(l01, l01, l01, 255);
@@ -211,7 +237,8 @@ public final class OrbitalTransitSkyRenderer implements DimensionRenderingRegist
 				float u1 = (float) (lo + 1) / LON;
 				float[] p00 = SPHERE[la][lo], p10 = SPHERE[la + 1][lo], p11 = SPHERE[la + 1][lo + 1], p01 = SPHERE[la][lo + 1];
 
-				int l00 = cloudSunlight(p00), l01 = cloudSunlight(p01), l11 = cloudSunlight(p11), l10 = cloudSunlight(p10);
+				int l00 = cloudSunlight(p00, cloudSpinCos, cloudSpinSin), l01 = cloudSunlight(p01, cloudSpinCos, cloudSpinSin);
+				int l11 = cloudSunlight(p11, cloudSpinCos, cloudSpinSin), l10 = cloudSunlight(p10, cloudSpinCos, cloudSpinSin);
 				cb.addVertex(scratch, p00[0] * cloudR, p00[1] * cloudR, p00[2] * cloudR).setUv(u0, v0).setColor(l00, l00, l00, 255);
 				cb.addVertex(scratch, p01[0] * cloudR, p01[1] * cloudR, p01[2] * cloudR).setUv(u1, v0).setColor(l01, l01, l01, 255);
 				cb.addVertex(scratch, p11[0] * cloudR, p11[1] * cloudR, p11[2] * cloudR).setUv(u1, v1).setColor(l11, l11, l11, 255);
@@ -220,7 +247,7 @@ public final class OrbitalTransitSkyRenderer implements DimensionRenderingRegist
 		}
 		flush(cb);
 
-		// Pass 3: Luminous Atmospheric Rim Shell (restores POSITION_COLOR shader cleanly)
+		// Pass 3: True View-Space Fresnel Atmospheric Rim Shell (crisp glowing edge, clear center!)
 		RenderSystem.setShader(GameRenderer::getPositionColorShader);
 		RenderSystem.blendFunc(GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE);
 		RenderSystem.enableCull();
@@ -229,32 +256,44 @@ public final class OrbitalTransitSkyRenderer implements DimensionRenderingRegist
 		for (int la = 0; la < LAT; la++) {
 			for (int lo = 0; lo < LON; lo++) {
 				float[] p00 = SPHERE[la][lo], p10 = SPHERE[la + 1][lo], p11 = SPHERE[la + 1][lo + 1], p01 = SPHERE[la][lo + 1];
-				h.addVertex(mat, p00[0] * haloR, p00[1] * haloR, p00[2] * haloR).setColor(rAtmo, gAtmo, bAtmo, limbAlpha(p00));
-				h.addVertex(mat, p01[0] * haloR, p01[1] * haloR, p01[2] * haloR).setColor(rAtmo, gAtmo, bAtmo, limbAlpha(p01));
-				h.addVertex(mat, p11[0] * haloR, p11[1] * haloR, p11[2] * haloR).setColor(rAtmo, gAtmo, bAtmo, limbAlpha(p11));
-				h.addVertex(mat, p10[0] * haloR, p10[1] * haloR, p10[2] * haloR).setColor(rAtmo, gAtmo, bAtmo, limbAlpha(p10));
+				h.addVertex(mat, p00[0] * haloR, p00[1] * haloR, p00[2] * haloR).setColor(rAtmo, gAtmo, bAtmo, limbAlpha(p00, spinCos, spinSin));
+				h.addVertex(mat, p01[0] * haloR, p01[1] * haloR, p01[2] * haloR).setColor(rAtmo, gAtmo, bAtmo, limbAlpha(p01, spinCos, spinSin));
+				h.addVertex(mat, p11[0] * haloR, p11[1] * haloR, p11[2] * haloR).setColor(rAtmo, gAtmo, bAtmo, limbAlpha(p11, spinCos, spinSin));
+				h.addVertex(mat, p10[0] * haloR, p10[1] * haloR, p10[2] * haloR).setColor(rAtmo, gAtmo, bAtmo, limbAlpha(p10, spinCos, spinSin));
 			}
 		}
 		flush(h);
 		RenderSystem.defaultBlendFunc();
 	}
 
-	private static int surfaceSunlight(float[] p, ExoplanetRoute route) {
-		float sunDot = p[0] * 0.42f + p[1] * 0.46f + Math.abs(p[2]) * 0.64f;
-		float floor = route == ExoplanetRoute.HEPHAESTUS_IV ? 0.56f : 0.44f;
-		float light = Mth.clamp(floor + Math.max(0.0f, sunDot + 0.16f) * 0.68f, floor, 1.0f);
-		return Mth.clamp(Math.round(light * 255.0f), 90, 255);
+	private static int surfaceSunlight(float[] p, float spinCos, float spinSin, ExoplanetRoute route) {
+		// World-space rotated normal lit by overhead Erebus Singularity (-0.52, +0.58, -0.63) -> real crescent terminator!
+		float wx = p[0] * spinCos + p[2] * spinSin;
+		float wy = p[1];
+		float wz = -p[0] * spinSin + p[2] * spinCos;
+		float sunDot = wx * -0.52f + wy * 0.58f + wz * -0.63f;
+		float floor = route == ExoplanetRoute.HEPHAESTUS_IV ? 0.34f : 0.14f;
+		float light = Mth.clamp(floor + Math.max(0.0f, sunDot + 0.14f) * 0.92f, floor, 1.0f);
+		return Mth.clamp(Math.round(light * 255.0f), 32, 255);
 	}
 
-	private static int cloudSunlight(float[] p) {
-		float sunDot = p[0] * 0.42f + p[1] * 0.46f + Math.abs(p[2]) * 0.64f;
-		float light = Mth.clamp(0.42f + Math.max(0.0f, sunDot + 0.16f) * 0.68f, 0.42f, 1.0f);
-		return Mth.clamp(Math.round(light * 255.0f), 95, 255);
+	private static int cloudSunlight(float[] p, float spinCos, float spinSin) {
+		float wx = p[0] * spinCos + p[2] * spinSin;
+		float wy = p[1];
+		float wz = -p[0] * spinSin + p[2] * spinCos;
+		float sunDot = wx * -0.52f + wy * 0.58f + wz * -0.63f;
+		float light = Mth.clamp(0.16f + Math.max(0.0f, sunDot + 0.14f) * 0.90f, 0.16f, 1.0f);
+		return Mth.clamp(Math.round(light * 255.0f), 38, 255);
 	}
 
-	private static int limbAlpha(float[] p) {
-		float lit = Mth.clamp(0.32f + 0.68f * (p[0] * -0.45f + p[1] * 0.55f + p[2] * -0.55f), 0.12f, 1.0f);
-		return Mth.clamp(Math.round(48.0f * lit), 6, 56);
+	private static int limbAlpha(float[] p, float spinCos, float spinSin) {
+		float wx = p[0] * spinCos + p[2] * spinSin;
+		float wy = p[1];
+		float wz = -p[0] * spinSin + p[2] * spinCos;
+		// View vector points along -Z toward planet -> Fresnel peaks when |wz| -> 0 (grazing limb!)
+		float fresnel = (float) Math.pow(Mth.clamp(1.0f - Math.abs(wz), 0.0f, 1.0f), 2.2);
+		float sunLit = Mth.clamp(0.24f + 0.76f * (wx * -0.52f + wy * 0.58f + wz * -0.63f + 0.25f), 0.10f, 1.0f);
+		return Mth.clamp(Math.round(115.0f * fresnel * sunLit), 4, 118);
 	}
 
 	/**
@@ -264,7 +303,7 @@ public final class OrbitalTransitSkyRenderer implements DimensionRenderingRegist
 	 * - Surrounded by a razor-sharp luminous cyan-white Einstein photon ring + ONE clean tilted golden-cyan accretion halo
 	 *   matching our Overworld Colossal Wormhole's iconic look — with ZERO walls, ZERO pylons, ZERO faceted grid!
 	 */
-	private static void drawRelativisticSpaceWormhole(
+	static void drawRelativisticSpaceWormhole(
 		Matrix4f baseMat, Matrix4f scratch, float radius, boolean returning, ExoplanetRoute route, float time
 	) {
 		int acc = route.accentRgb();
@@ -414,14 +453,22 @@ public final class OrbitalTransitSkyRenderer implements DimensionRenderingRegist
 	/**
 	 * Smooth 64-segment circular radial plasma corona during atmospheric entry / wormhole plunge (ZERO square box flash!).
 	 */
-	private static void drawSmoothCircularEntryCorona(Matrix4f view, boolean wormholeJump, float entry, float time) {
+	static void drawSmoothCircularEntryCorona(Matrix4f view, boolean wormholeJump, ExoplanetRoute route, float entry, float time) {
 		RenderSystem.disableCull();
 		RenderSystem.enableBlend();
 		RenderSystem.blendFunc(GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE);
 		BufferBuilder b = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
-		int r = wormholeJump ? 105 : 255;
-		int g = wormholeJump ? 205 : 136;
-		int bl = wormholeJump ? 255 : 42;
+		int r, g, bl;
+		if (wormholeJump) {
+			r = 105; g = 205; bl = 255;
+		} else {
+			switch (route) {
+				case PELAGIA_9 -> { r = 46; g = 188; bl = 255; }
+				case NYX_0 -> { r = 168; g = 92; bl = 255; }
+				case SANCTUARY -> { r = 74; g = 228; bl = 168; }
+				default -> { r = 255; g = 136; bl = 42; }
+			}
+		}
 		float intensity = Mth.clamp(0.25f + entry * 1.15f, 0.25f, 1.35f);
 		float pulse = (0.78f + 0.22f * Mth.sin(time * 16.0f)) * intensity;
 		int peakA = Mth.clamp(Math.round(88 * pulse), 0, 185);
@@ -475,7 +522,7 @@ public final class OrbitalTransitSkyRenderer implements DimensionRenderingRegist
 		}
 	}
 
-	private static void flush(BufferBuilder builder) {
+	static void flush(BufferBuilder builder) {
 		MeshData mesh = builder.build();
 		if (mesh != null) {
 			BufferUploader.drawWithShader(mesh);

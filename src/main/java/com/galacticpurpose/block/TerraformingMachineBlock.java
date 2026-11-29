@@ -7,6 +7,8 @@ import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.Containers;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
@@ -122,6 +124,28 @@ public class TerraformingMachineBlock extends BaseEntityBlock {
 			player.openMenu(machine);
 		}
 		return InteractionResult.sidedSuccess(level.isClientSide);
+	}
+
+	@Override
+	public void animateTick(BlockState state, Level level, BlockPos pos, RandomSource random) {
+		if (!state.getValue(LIT)) {
+			return;
+		}
+		Direction facing = state.getValue(FACING);
+		double x = pos.getX() + 0.5 + facing.getStepX() * 0.56 + (random.nextDouble() - 0.5) * 0.3;
+		double y = pos.getY() + 0.55 + random.nextDouble() * 0.45;
+		double z = pos.getZ() + 0.5 + facing.getStepZ() * 0.56 + (random.nextDouble() - 0.5) * 0.3;
+		switch (this.machineType) {
+			case THERMAL_HEATER -> {
+				level.addParticle(ParticleTypes.FLAME, x, y, z, 0.0, 0.03, 0.0);
+				if (random.nextBoolean()) {
+					level.addParticle(ParticleTypes.SMOKE, pos.getX() + 0.5, pos.getY() + 1.05, pos.getZ() + 0.5, 0.0, 0.04, 0.0);
+				}
+			}
+			case PRESSURE_DRILL -> level.addParticle(ParticleTypes.CLOUD, pos.getX() + 0.5, pos.getY() + 1.08, pos.getZ() + 0.5, 0.0, 0.07, 0.0);
+			case FLORA_OXYGENATOR -> level.addParticle(com.galacticpurpose.registry.ModParticles.AETHER_MOTE, x, y + 0.3, z, 0.0, 0.04, 0.0);
+			case ATMOSPHERE_CONDENSER -> level.addParticle(ParticleTypes.SNOWFLAKE, x, y + 0.25, z, 0.0, 0.02, 0.0);
+		}
 	}
 
 	@Override

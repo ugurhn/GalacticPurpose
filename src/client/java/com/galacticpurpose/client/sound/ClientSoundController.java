@@ -1,6 +1,8 @@
 package com.galacticpurpose.client.sound;
 
 import com.galacticpurpose.GalacticPurpose;
+import com.galacticpurpose.block.AetherReactorCoreBlock;
+import com.galacticpurpose.block.AetherReactorCoreBlockEntity;
 import com.galacticpurpose.block.WormholeCoreBlockEntity;
 import com.galacticpurpose.entity.SingularityCollapseEntity;
 import com.galacticpurpose.network.ClientSoundEventPayload;
@@ -25,9 +27,12 @@ import java.util.Set;
  */
 public final class ClientSoundController {
 	private static final Set<Integer> DETONATED_ENTITY_IDS = new HashSet<>();
+	private static final Map<Integer, SingularityCollapseSoundInstance> ACTIVE_COLLAPSE_SOUNDS = new HashMap<>();
 	private static final Map<BlockPos, WormholeAmbienceSoundInstance> ACTIVE_WORMHOLE_SOUNDS = new HashMap<>();
+	private static final Map<BlockPos, AetherReactorAmbienceSoundInstance> ACTIVE_REACTOR_SOUNDS = new HashMap<>();
 	private static StarshipEngineSoundInstance activeEngineSound;
 	private static SolarStormImpactSoundInstance activeStormSound;
+	private static PlanetaryAmbienceSoundInstance activePlanetaryAmbience;
 	private static int engineSwitchCooldownTicks = 0;
 	private static Object lastWorldRef;
 
@@ -78,18 +83,29 @@ public final class ClientSoundController {
 				payload.pitch(),
 				ProceduralAudioStreams.AbortAlarmStream::new
 			);
-			case ClientSoundEventPayload.EVENT_STORM_WARNING -> new OneShotProceduralSoundInstance(
-				GalacticPurpose.id("solar_storm_alert"),
-				safeVol,
-				payload.pitch(),
-				ProceduralAudioStreams.SolarStormAlertStream::new
-			);
-			case ClientSoundEventPayload.EVENT_STORM_STRIKE -> new OneShotProceduralSoundInstance(
-				GalacticPurpose.id("solar_storm_impact"),
-				safeVol,
-				payload.pitch(),
-				ProceduralAudioStreams.SolarStormStrikePulseStream::new
-			);
+			case ClientSoundEventPayload.EVENT_STORM_WARNING -> {
+				if (com.galacticpurpose.client.hud.ClientMarsState.isMagnetoShielded()) {
+					yield null;
+				}
+				yield new OneShotProceduralSoundInstance(
+					GalacticPurpose.id("solar_storm_alert"),
+					safeVol,
+					payload.pitch(),
+					ProceduralAudioStreams.SolarStormAlertStream::new
+				);
+			}
+			case ClientSoundEventPayload.EVENT_STORM_STRIKE -> {
+				if (com.galacticpurpose.client.hud.ClientMarsState.isMagnetoShielded()) {
+					yield null;
+				}
+				com.galacticpurpose.client.render.ClientCameraShake.addTrauma(0.65f);
+				yield new OneShotProceduralSoundInstance(
+					GalacticPurpose.id("solar_storm_impact"),
+					safeVol,
+					payload.pitch(),
+					ProceduralAudioStreams.SolarStormStrikePulseStream::new
+				);
+			}
 			default -> null;
 		};
 		if (inst != null) {
@@ -135,6 +151,31 @@ public final class ClientSoundController {
 		}
 	}
 
+	public static void trackAetherReactor(AetherReactorCoreBlockEntity core) {
+		Minecraft mc = Minecraft.getInstance();
+		if (mc.level == null || mc.player == null || core.isRemoved()) {
+			return;
+		}
+		var state = mc.level.getBlockState(core.getBlockPos());
+		boolean activeOrDeployed = state.getOptionalValue(AetherReactorCoreBlock.LIT).orElse(false)
+			|| state.getOptionalValue(AetherReactorCoreBlock.DEPLOYED).orElse(false);
+		if (!activeOrDeployed) {
+			return;
+		}
+		BlockPos pos = core.getBlockPos();
+		AetherReactorAmbienceSoundInstance existing = ACTIVE_REACTOR_SOUNDS.get(pos);
+		if (existing != null && !existing.isStopped()) {
+			return;
+		}
+		double maxR = AetherReactorAmbienceSoundInstance.MAX_AUDIBLE_RANGE;
+		double distSq = mc.player.distanceToSqr(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5);
+		if (distSq <= maxR * maxR && ACTIVE_REACTOR_SOUNDS.isEmpty()) {
+			AetherReactorAmbienceSoundInstance inst = new AetherReactorAmbienceSoundInstance(pos);
+			ACTIVE_REACTOR_SOUNDS.put(pos.immutable(), inst);
+			mc.getSoundManager().play(inst);
+		}
+	}
+
 	public static void tick(Minecraft mc) {
 		if (mc.level == null || mc.player == null) {
 			reset();
@@ -157,13 +198,33 @@ public final class ClientSoundController {
 			}
 		}
 
+		Iterator<Map.Entry<BlockPos, AetherReactorAmbienceSoundInstance>> rit = ACTIVE_REACTOR_SOUNDS.entrySet().iterator();
+		while (rit.hasNext()) {
+			AetherReactorAmbienceSoundInstance inst = rit.next().getValue();
+			if (inst.isStopped() || !mc.getSoundManager().isActive(inst)) {
+				rit.remove();
+			}
+		}
+
 		AABB box = mc.player.getBoundingBox().inflate(380.0);
 		Set<Integer> seenIds = new HashSet<>();
 		for (SingularityCollapseEntity collapse : mc.level.getEntitiesOfClass(SingularityCollapseEntity.class, box)) {
 			int id = collapse.getId();
 			seenIds.add(id);
 
-			if (collapse.isDetonating() && DETONATED_ENTITY_IDS.add(id)) {
+			if (!collapse.isDetonating()) {
+				SingularityCollapseSoundInstance siren = ACTIVE_COLLAPSE_SOUNDS.get(id);
+				if (siren == null || siren.isStopped() || !mc.getSoundManager().isActive(siren)) {
+					SingularityCollapseSoundInstance nextSiren = new SingularityCollapseSoundInstance(collapse);
+					ACTIVE_COLLAPSE_SOUNDS.put(id, nextSiren);
+					mc.getSoundManager().play(nextSiren);
+				}
+			} else if (DETONATED_ENTITY_IDS.add(id)) {
+				SingularityCollapseSoundInstance oldSiren = ACTIVE_COLLAPSE_SOUNDS.remove(id);
+				if (oldSiren != null) {
+					mc.getSoundManager().stop(oldSiren);
+				}
+				com.galacticpurpose.client.render.ClientCameraShake.addTrauma(0.95f);
 				double dist = Math.sqrt(mc.player.distanceToSqr(collapse.getX(), collapse.getY(), collapse.getZ()));
 				float vol = Mth.clamp((float) (1.25 - dist / 240.0), 0.35f, 1.25f);
 				mc.getSoundManager().play(
@@ -172,6 +233,7 @@ public final class ClientSoundController {
 			}
 		}
 		DETONATED_ENTITY_IDS.retainAll(seenIds);
+		ACTIVE_COLLAPSE_SOUNDS.entrySet().removeIf(e -> !seenIds.contains(e.getKey()) || e.getValue().isStopped());
 
 		if (engineSwitchCooldownTicks > 0) {
 			engineSwitchCooldownTicks--;
@@ -204,6 +266,7 @@ public final class ClientSoundController {
 
 		boolean stormActive = com.galacticpurpose.client.hud.ClientMarsState.isActiveInDimension()
 			&& com.galacticpurpose.client.hud.ClientMarsState.isRedGiantActive()
+			&& !com.galacticpurpose.client.hud.ClientMarsState.isMagnetoShielded()
 			&& com.galacticpurpose.client.hud.ClientMarsState.getStormPhase() == com.galacticpurpose.terraforming.SolarStormPhase.ACTIVE;
 		if (stormActive) {
 			if (activeStormSound == null || activeStormSound.isStopped() || !mc.getSoundManager().isActive(activeStormSound)) {
@@ -214,6 +277,23 @@ public final class ClientSoundController {
 			mc.getSoundManager().stop(activeStormSound);
 			activeStormSound = null;
 		}
+
+		int wantAmbProfile = PlanetaryAmbienceSoundInstance.resolveProfileForDimension(mc.level.dimension().location());
+		if (wantAmbProfile >= 0 && !stormActive) {
+			if (activePlanetaryAmbience == null
+				|| activePlanetaryAmbience.profile() != wantAmbProfile
+				|| activePlanetaryAmbience.isStopped()
+				|| !mc.getSoundManager().isActive(activePlanetaryAmbience)) {
+				if (activePlanetaryAmbience != null) {
+					mc.getSoundManager().stop(activePlanetaryAmbience);
+				}
+				activePlanetaryAmbience = new PlanetaryAmbienceSoundInstance(wantAmbProfile);
+				mc.getSoundManager().play(activePlanetaryAmbience);
+			}
+		} else if (activePlanetaryAmbience != null) {
+			mc.getSoundManager().stop(activePlanetaryAmbience);
+			activePlanetaryAmbience = null;
+		}
 	}
 
 	public static void reset() {
@@ -222,16 +302,28 @@ public final class ClientSoundController {
 			for (WormholeAmbienceSoundInstance inst : ACTIVE_WORMHOLE_SOUNDS.values()) {
 				mc.getSoundManager().stop(inst);
 			}
+			for (AetherReactorAmbienceSoundInstance inst : ACTIVE_REACTOR_SOUNDS.values()) {
+				mc.getSoundManager().stop(inst);
+			}
+			for (SingularityCollapseSoundInstance inst : ACTIVE_COLLAPSE_SOUNDS.values()) {
+				mc.getSoundManager().stop(inst);
+			}
 			if (activeEngineSound != null) {
 				mc.getSoundManager().stop(activeEngineSound);
 			}
 			if (activeStormSound != null) {
 				mc.getSoundManager().stop(activeStormSound);
 			}
+			if (activePlanetaryAmbience != null) {
+				mc.getSoundManager().stop(activePlanetaryAmbience);
+			}
 		}
 		activeEngineSound = null;
 		activeStormSound = null;
+		activePlanetaryAmbience = null;
 		ACTIVE_WORMHOLE_SOUNDS.clear();
+		ACTIVE_REACTOR_SOUNDS.clear();
+		ACTIVE_COLLAPSE_SOUNDS.clear();
 		DETONATED_ENTITY_IDS.clear();
 	}
 }

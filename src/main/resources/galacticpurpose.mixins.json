@@ -4,8 +4,11 @@
 	"plugin": "com.galacticpurpose.mixin.GalacticPurposeMixinPlugin",
 	"compatibilityLevel": "JAVA_21",
 	"mixins": [
+		"BiomePrecipitationMixin",
+		"CropGrowthMixin",
 		"MarsOxygenLevelMixin",
 		"MinecraftServerMixin",
+		"SaplingGrowthMixin",
 		"ZeroGTravelMixin"
 	],
 	"injectors": {

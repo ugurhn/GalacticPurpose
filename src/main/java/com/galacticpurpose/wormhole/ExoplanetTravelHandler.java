@@ -45,6 +45,7 @@ public final class ExoplanetTravelHandler {
 		}
 
 		ServerLevel originLevel = player.serverLevel();
+		BlockPos originPlayerPos = player.blockPosition();
 		WormholeReturnState returnState = WormholeReturnState.get(originLevel);
 		if (ExoplanetRoute.fromDimensionId(originLevel.dimension().location()) == null) {
 			returnState.setReturnAnchor(
@@ -76,7 +77,7 @@ public final class ExoplanetTravelHandler {
 		// Ensure the explorer has a fueled Horizon Lander parked nearby on natural ground for authentic spacecraft return!
 		AABB shipArea = new AABB(new BlockPos(site.x(), site.y(), site.z())).inflate(36.0);
 		if (targetLevel.getEntitiesOfClass(InterstellarShipEntity.class, shipArea).isEmpty()) {
-			BlockPos originCore = InterstellarShipEntity.findNearestColossalWormhole(originLevel, player.blockPosition(), 8, false);
+			BlockPos originCore = InterstellarShipEntity.findNearestColossalWormhole(originLevel, originPlayerPos, 8, false);
 			InterstellarShipEntity lander = InterstellarShipEntity.spawnParked(
 				targetLevel, site.x() + 0.5, site.y(), site.z() + 0.5, 180.0f, 2500, site.hydroPontoon()
 			);

@@ -25,6 +25,7 @@ import org.lwjgl.system.libc.LibCStdlib;
 public final class NasaAudioBank {
 	private static final String LAUNCH_OGG_PATH = "/assets/galacticpurpose/sounds/rocket_launch_heavy_nasa.ogg";
 	private static final String ASCENT_OGG_PATH = "/assets/galacticpurpose/sounds/rocket_ascent_nasa.ogg";
+	private static final String DESCENT_OGG_PATH = "/assets/galacticpurpose/sounds/rocket_descent_nasa.ogg";
 	private static final Map<StarshipEngineSoundInstance.Profile, CachedTrack> CACHE =
 			new EnumMap<>(StarshipEngineSoundInstance.Profile.class);
 
@@ -54,7 +55,7 @@ public final class NasaAudioBank {
 		return switch (profile) {
 			case LAUNCH_HEAVY -> loadNormalizedLoop(LAUNCH_OGG_PATH, 0.048f, 0.28f, false);
 			case ASCENT_THRUST -> loadNormalizedLoop(ASCENT_OGG_PATH, 0.032f, 0.28f, false);
-			case CABIN_AND_DESCENT -> loadNormalizedLoop(ASCENT_OGG_PATH, 0.032f, 0.23f, true);
+			case CABIN_AND_DESCENT -> loadNormalizedLoop(DESCENT_OGG_PATH, 0.028f, 0.23f, true);
 		};
 	}
 

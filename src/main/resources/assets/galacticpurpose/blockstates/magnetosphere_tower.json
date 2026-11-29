@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "lit=false": {
+      "model": "galacticpurpose:block/magnetosphere_tower"
+    },
+    "lit=true": {
+      "model": "galacticpurpose:block/magnetosphere_tower_lit"
+    }
+  }
+}

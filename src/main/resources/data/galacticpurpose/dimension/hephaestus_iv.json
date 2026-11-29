@@ -3,6 +3,64 @@
   "generator": {
     "type": "minecraft:noise",
     "settings": "galacticpurpose:hephaestus_iv",
-    "biome_source": { "type": "minecraft:fixed", "biome": "galacticpurpose:hephaestus_caldera" }
+    "biome_source": {
+      "type": "minecraft:multi_noise",
+      "biomes": [
+        {
+          "biome": "galacticpurpose:hephaestus_caldera",
+          "parameters": {
+            "temperature": [-1.0, 0.25],
+            "humidity": [-1.0, 1.0],
+            "continentalness": [-1.0, 1.0],
+            "erosion": [-1.0, 1.0],
+            "weirdness": [-1.0, 1.0],
+            "depth": [-1.0, 0.22],
+            "offset": 0.0
+          }
+        },
+        {
+          "biome": "galacticpurpose:hephaestus_ash_flats",
+          "parameters": {
+            "temperature": [0.25, 1.0],
+            "humidity": [-1.0, 1.0],
+            "continentalness": [-1.0, 1.0],
+            "erosion": [-1.0, 1.0],
+            "weirdness": [-1.0, 1.0],
+            "depth": [-1.0, 0.22],
+            "offset": 0.0
+          }
+        },
+        {
+          "biome": "galacticpurpose:hephaestus_caverns",
+          "parameters": {
+            "temperature": [
+              -1.0,
+              1.0
+            ],
+            "humidity": [
+              -1.0,
+              1.0
+            ],
+            "continentalness": [
+              -1.0,
+              1.0
+            ],
+            "erosion": [
+              -1.0,
+              1.0
+            ],
+            "weirdness": [
+              -1.0,
+              1.0
+            ],
+            "depth": [
+              0.22,
+              1.0
+            ],
+            "offset": 0.0
+          }
+        }
+      ]
+    }
   }
 }

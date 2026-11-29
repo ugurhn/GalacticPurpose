@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "lit=false": {
+      "model": "galacticpurpose:block/suit_charger"
+    },
+    "lit=true": {
+      "model": "galacticpurpose:block/suit_charger_on"
+    }
+  }
+}

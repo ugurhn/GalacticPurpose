@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "pattern": [
+    "PCP",
+    "RLR",
+    "PCP"
+  ],
+  "key": {
+    "P": {
+      "item": "galacticpurpose:ark_titanium_plating"
+    },
+    "C": {
+      "item": "galacticpurpose:aether_reactor_coil"
+    },
+    "R": {
+      "item": "minecraft:redstone_block"
+    },
+    "L": {
+      "item": "galacticpurpose:lead_energy_cell"
+    }
+  },
+  "result": {
+    "count": 2,
+    "id": "galacticpurpose:aether_reactor_port"
+  }
+}

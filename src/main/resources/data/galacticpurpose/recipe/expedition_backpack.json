@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "LIL",
+    "PCP",
+    "LPL"
+  ],
+  "key": {
+    "L": { "item": "minecraft:leather" },
+    "I": { "item": "minecraft:iron_ingot" },
+    "P": { "item": "galacticpurpose:lead_ingot" },
+    "C": { "item": "minecraft:chest" }
+  },
+  "result": {
+    "id": "galacticpurpose:expedition_backpack",
+    "count": 1
+  }
+}

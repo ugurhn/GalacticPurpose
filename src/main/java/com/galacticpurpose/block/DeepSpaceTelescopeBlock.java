@@ -16,6 +16,7 @@ import net.minecraft.world.ItemInteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.BlockPlaceContext;
+import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BaseEntityBlock;
 import net.minecraft.world.level.block.Block;
@@ -30,6 +31,8 @@ import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.DirectionProperty;
 import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraft.world.phys.shapes.VoxelShape;
 import team.reborn.energy.api.EnergyStorage;
 import team.reborn.energy.api.EnergyStorageUtil;
 
@@ -39,6 +42,7 @@ import team.reborn.energy.api.EnergyStorageUtil;
 public class DeepSpaceTelescopeBlock extends BaseEntityBlock {
 	public static final DirectionProperty FACING = BlockStateProperties.HORIZONTAL_FACING;
 	public static final MapCodec<DeepSpaceTelescopeBlock> CODEC = simpleCodec(DeepSpaceTelescopeBlock::new);
+	private static final VoxelShape SHAPE = Block.box(2.0, 0.0, 2.0, 14.0, 15.0, 14.0);
 
 	public DeepSpaceTelescopeBlock(Properties properties) {
 		super(properties);
@@ -76,6 +80,11 @@ public class DeepSpaceTelescopeBlock extends BaseEntityBlock {
 	}
 
 	@Override
+	protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
+		return SHAPE;
+	}
+
+	@Override
 	public BlockEntity newBlockEntity(BlockPos pos, BlockState state) {
 		return new DeepSpaceTelescopeBlockEntity(pos, state);
 	}
@@ -103,10 +112,11 @@ public class DeepSpaceTelescopeBlock extends BaseEntityBlock {
 		BlockHitResult hit
 	) {
 		if (!stack.isEmpty() && level.getBlockEntity(pos) instanceof DeepSpaceTelescopeBlockEntity telescope) {
-			EnergyStorage itemEnergy = EnergyStorage.ITEM.find(stack, ContainerItemContext.withConstant(stack));
+			EnergyStorage itemEnergy = EnergyStorage.ITEM.find(stack, ContainerItemContext.forPlayerInteraction(player, hand));
 			if (itemEnergy != null && itemEnergy.supportsExtraction()) {
 				if (!level.isClientSide) {
-					long moved = EnergyStorageUtil.move(itemEnergy, telescope.energyStorage(), 10_000L, null);
+					long rate = player.isShiftKeyDown() ? itemEnergy.getAmount() : 50_000L;
+					long moved = EnergyStorageUtil.move(itemEnergy, telescope.energyStorage(), Math.max(1L, rate), null);
 					player.displayClientMessage(
 						Component.translatable(
 							"message.galacticpurpose.telescope_charged",
@@ -131,28 +141,9 @@ public class DeepSpaceTelescopeBlock extends BaseEntityBlock {
 		Player player,
 		BlockHitResult hit
 	) {
-		if (!(level instanceof ServerLevel serverLevel)
-			|| !(level.getBlockEntity(pos) instanceof DeepSpaceTelescopeBlockEntity telescope)) {
-			return InteractionResult.SUCCESS;
+		if (!level.isClientSide && level.getBlockEntity(pos) instanceof DeepSpaceTelescopeBlockEntity telescope) {
+			player.openMenu(telescope);
 		}
-
-		if (!SpaceCompatManager.get().isMars(serverLevel)) {
-			player.displayClientMessage(
-				Component.translatable("message.galacticpurpose.telescope_mars_only").withStyle(ChatFormatting.RED),
-				false
-			);
-			return InteractionResult.CONSUME;
-		}
-
-		if (!OverworldHazardTicker.isExposedToSky(serverLevel, pos.above())) {
-			player.displayClientMessage(
-				Component.translatable("message.galacticpurpose.telescope_blocked_sky").withStyle(ChatFormatting.RED),
-				false
-			);
-			return InteractionResult.CONSUME;
-		}
-
-		telescope.handleInteract(player);
-		return InteractionResult.CONSUME;
+		return InteractionResult.sidedSuccess(level.isClientSide);
 	}
 }

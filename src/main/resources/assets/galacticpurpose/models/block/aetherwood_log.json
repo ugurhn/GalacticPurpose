@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:block/cube_column",
+  "textures": {
+    "end": "galacticpurpose:block/aetherwood_log_top",
+    "side": "galacticpurpose:block/aetherwood_log"
+  }
+}

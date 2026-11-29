@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "AIA",
+    "CQC",
+    "AIA"
+  ],
+  "key": {
+    "A": {
+      "item": "galacticpurpose:ark_titanium_ingot"
+    },
+    "I": {
+      "item": "galacticpurpose:ignis_ingot"
+    },
+    "C": {
+      "item": "galacticpurpose:aether_reactor_coil"
+    },
+    "Q": {
+      "item": "galacticpurpose:quantum_core"
+    }
+  },
+  "result": {
+    "id": "galacticpurpose:singularity_destabilizer_coil",
+    "count": 1
+  }
+}

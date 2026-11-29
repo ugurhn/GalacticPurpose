@@ -1,0 +1,16 @@
+{
+  "parent": "galacticpurpose:horizon_lander",
+  "criteria": {
+    "entered_mars": {
+      "conditions": { "to": "galacticpurpose:mars" },
+      "trigger": "minecraft:changed_dimension"
+    }
+  },
+  "display": {
+    "description": { "translate": "advancement.galacticpurpose.mars_arrival.desc" },
+    "frame": "goal",
+    "icon": { "count": 1, "id": "galacticpurpose:thermal_heater" },
+    "title": { "translate": "advancement.galacticpurpose.mars_arrival.title" }
+  },
+  "requirements": [["entered_mars"]]
+}

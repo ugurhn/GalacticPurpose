@@ -79,6 +79,73 @@ public class StarshipFlightDirectorItem extends Item {
 	}
 
 	@Override
+	public net.minecraft.world.InteractionResultHolder<ItemStack> use(Level level, Player player, net.minecraft.world.InteractionHand hand) {
+		ItemStack stack = player.getItemInHand(hand);
+		if (level.isClientSide || !(level instanceof ServerLevel sl) || !(player instanceof ServerPlayer sp)) {
+			return net.minecraft.world.InteractionResultHolder.pass(stack);
+		}
+		if (!com.galacticpurpose.compat.SpaceCompatManager.get().isMars(sl)) {
+			return net.minecraft.world.InteractionResultHolder.pass(stack);
+		}
+		UUID shipId = getBoundShipUuid(stack);
+		InterstellarShipEntity ship = null;
+		if (sp.getVehicle() instanceof InterstellarShipEntity ridden) {
+			ship = ridden;
+		} else if (shipId != null && sl.getEntity(shipId) instanceof InterstellarShipEntity bound && !bound.isRemoved()) {
+			ship = bound;
+		}
+		if (ship == null) {
+			sp.displayClientMessage(
+				Component.translatable("message.galacticpurpose.flight_director_unbound").withStyle(ChatFormatting.YELLOW),
+				true
+			);
+			return net.minecraft.world.InteractionResultHolder.consume(stack);
+		}
+
+		int tx, tz;
+		String labelKey;
+		int sectorNum = 0;
+		if (sp.isShiftKeyDown()) {
+			tx = 0;
+			tz = 0;
+			labelKey = "message.galacticpurpose.flight_director_mars_base";
+		} else {
+			var mars = com.galacticpurpose.terraforming.MarsTerraformingState.get(sl);
+			int next = com.galacticpurpose.terraforming.MarsMagnetosphereRules.nearestMissingSector(
+				mars.magnetosphereMask(), ship.getX(), ship.getZ()
+			);
+			if (next < 0) {
+				sp.displayClientMessage(
+					Component.translatable("message.galacticpurpose.magneto_all_complete").withStyle(ChatFormatting.GREEN),
+					true
+				);
+				return net.minecraft.world.InteractionResultHolder.consume(stack);
+			}
+			tx = com.galacticpurpose.terraforming.MarsMagnetosphereRules.SECTOR_COORDS[next][0];
+			tz = com.galacticpurpose.terraforming.MarsMagnetosphereRules.SECTOR_COORDS[next][1];
+			sectorNum = next + 1;
+			labelKey = "message.galacticpurpose.flight_director_mars_sector";
+		}
+		sl.getChunk(tx >> 4, tz >> 4);
+		int groundY = Math.max(sl.getMinBuildHeight() + 8,
+			sl.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, tx, tz));
+		if (ship.tryStartRelocationFlight(sp, tx + 0.5, groundY, tz + 0.5)) {
+			CompoundTag updated = stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag();
+			updated.putUUID(TAG_SHIP_UUID, ship.getUUID());
+			updated.putInt(TAG_SHIP_FUEL, ship.fuelUnits());
+			CustomData.set(DataComponents.CUSTOM_DATA, stack, updated);
+			sp.displayClientMessage(
+				(sectorNum > 0
+					? Component.translatable(labelKey, sectorNum, tx, tz)
+					: Component.translatable(labelKey, tx, tz)
+				).withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD),
+				false
+			);
+		}
+		return net.minecraft.world.InteractionResultHolder.sidedSuccess(stack, false);
+	}
+
+	@Override
 	public InteractionResult useOn(UseOnContext ctx) {
 		Level level = ctx.getLevel();
 		if (level.isClientSide) {

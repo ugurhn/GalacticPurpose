@@ -1,0 +1,29 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "ITI",
+    "BFB",
+    "ILI"
+  ],
+  "key": {
+    "I": {
+      "item": "galacticpurpose:ignis_ingot"
+    },
+    "T": {
+      "item": "galacticpurpose:thermium_crystal"
+    },
+    "B": {
+      "item": "galacticpurpose:exotic_bio_fuel"
+    },
+    "F": {
+      "item": "galacticpurpose:starship_fuel_cell"
+    },
+    "L": {
+      "item": "galacticpurpose:lead_ingot"
+    }
+  },
+  "result": {
+    "id": "galacticpurpose:plasma_fuel_cell",
+    "count": 2
+  }
+}

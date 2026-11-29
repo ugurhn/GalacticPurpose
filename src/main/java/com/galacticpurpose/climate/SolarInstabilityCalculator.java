@@ -1,6 +1,7 @@
 package com.galacticpurpose.climate;
 
 import com.galacticpurpose.config.ModConfig;
+import com.galacticpurpose.stellar.StellarStage;
 
 /**
  * Pure deterministic calculator for Overworld solar instability, temperatures, and surface hazards.
@@ -42,18 +43,60 @@ public final class SolarInstabilityCalculator {
 		boolean hasThermalShield,
 		ModConfig config
 	) {
+		return evaluate(day, timeOfDay, exposedToSky, inWater, hasThermalShield, config, StellarStage.DYING_RED_GIANT, 0.0f);
+	}
+
+	public static ClimateSnapshot evaluate(
+		long day,
+		long timeOfDay,
+		boolean exposedToSky,
+		boolean inWater,
+		boolean hasThermalShield,
+		ModConfig config,
+		StellarStage stellarStage,
+		float restorationProgress
+	) {
 		long normalizedTime = Math.floorMod(timeOfDay, TICKS_PER_DAY);
 		boolean daytime = normalizedTime < HALF_DAY_TICKS;
 		float sunFactor = daytime ? (float) Math.sin(Math.PI * (normalizedTime / (double) HALF_DAY_TICKS)) : 0.0f;
 		float nightFactor = !daytime
 			? (float) Math.sin(Math.PI * ((normalizedTime - HALF_DAY_TICKS) / (double) HALF_DAY_TICKS))
 			: 0.0f;
+		float baseCelsius = 19.0f + (5.0f * sunFactor) - (5.0f * nightFactor);
+
+		StellarStage stage = stellarStage != null ? stellarStage : StellarStage.DYING_RED_GIANT;
+
+		if (stage == StellarStage.EARTH_SELF_SUSTAINING) {
+			return new ClimateSnapshot(CollapsePhase.STABLE, 0.0f, daytime, baseCelsius, 0.0f, 0.0f, false, false);
+		}
+
+		if (stage == StellarStage.SOLAR_VOIDED_DARKNESS) {
+			float voidCelsius = exposedToSky ? -60.0f : -26.0f;
+			if (!exposedToSky || hasThermalShield) {
+				return new ClimateSnapshot(CollapsePhase.CRITICAL, 1.0f, false, voidCelsius, 0.0f, 0.0f, false, false);
+			}
+			float voidCold = config.baseNightColdDamage() * 1.4f;
+			return new ClimateSnapshot(CollapsePhase.CRITICAL, 1.0f, false, voidCelsius, 0.0f, voidCold, false, true);
+		}
+
+		if (stage == StellarStage.NEW_STAR_IGNITED) {
+			float residual = Math.max(0.0f, 1.0f - Math.min(1.0f, Math.max(0.0f, restorationProgress)));
+			float shelterDamping = exposedToSky ? 1.0f : 0.20f;
+			float recoveryCelsius = baseCelsius + ((36.0f * sunFactor - 48.0f * nightFactor) * residual * shelterDamping);
+			CollapsePhase recPhase = residual > 0.45f ? CollapsePhase.CRITICAL : CollapsePhase.WARNING;
+			if (!exposedToSky || hasThermalShield || residual <= 0.02f) {
+				return new ClimateSnapshot(recPhase, residual, daytime, recoveryCelsius, 0.0f, 0.0f, false, false);
+			}
+			float waterFactor = inWater ? 0.4f : 1.0f;
+			float recHeat = sunFactor > 0.15f ? config.baseDayHeatDamage() * sunFactor * 0.9f * residual * waterFactor : 0.0f;
+			float recCold = nightFactor > 0.15f ? config.baseNightColdDamage() * nightFactor * 1.1f * residual : 0.0f;
+			return new ClimateSnapshot(recPhase, residual, daytime, recoveryCelsius, recHeat, recCold, false, recCold > 0.0f);
+		}
 
 		CollapsePhase phase = determinePhase(day, config);
 		float severity = computeSeverity(day, config);
 
 		float shelterDamping = exposedToSky ? 1.0f : 0.20f;
-		float baseCelsius = 19.0f + (5.0f * sunFactor) - (5.0f * nightFactor);
 		float swingCelsius = (46.0f * severity * sunFactor) - (72.0f * severity * nightFactor);
 		float ambientCelsius = baseCelsius + (swingCelsius * shelterDamping);
 

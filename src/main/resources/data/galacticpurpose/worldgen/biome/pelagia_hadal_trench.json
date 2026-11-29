@@ -1,0 +1,66 @@
+{
+  "carvers": {
+    "air": [
+      "galacticpurpose:planet_cave",
+      "galacticpurpose:planet_cave_deep",
+      "galacticpurpose:planet_canyon"
+    ]
+  },
+  "downfall": 0.5,
+  "effects": {
+    "fog_color": 264730,
+    "sky_color": 197380,
+    "water_color": 1056068,
+    "water_fog_color": 526880,
+    "particle": {
+      "options": {
+        "type": "minecraft:warped_spore"
+      },
+      "probability": 0.018
+    }
+  },
+  "features": [
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [
+      "galacticpurpose:abyssal_vent"
+    ],
+    [],
+    [],
+    [
+      "galacticpurpose:sea_pod_patch"
+    ],
+    []
+  ],
+  "has_precipitation": false,
+  "spawn_costs": {},
+  "spawners": {
+    "ambient": [],
+    "axolotls": [],
+    "creature": [],
+    "misc": [],
+    "monster": [
+      {
+        "type": "galacticpurpose:abyssal_lurker",
+        "weight": 28,
+        "minCount": 1,
+        "maxCount": 3
+      }
+    ],
+    "underground_water_creature": [],
+    "water_ambient": [],
+    "water_creature": [
+      {
+        "type": "galacticpurpose:luminous_sea_drifter",
+        "weight": 14,
+        "minCount": 1,
+        "maxCount": 2
+      }
+    ]
+  },
+  "temperature": 0.2
+}

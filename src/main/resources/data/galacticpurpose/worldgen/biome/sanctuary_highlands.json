@@ -1,0 +1,70 @@
+{
+  "carvers": {
+    "air": [
+      "galacticpurpose:planet_cave",
+      "galacticpurpose:planet_cave_deep",
+      "galacticpurpose:planet_canyon"
+    ]
+  },
+  "downfall": 0.4,
+  "effects": {
+    "fog_color": 8704988,
+    "sky_color": 8434687,
+    "water_color": 3789780,
+    "water_fog_color": 1466724,
+    "grass_color": 5364124,
+    "foliage_color": 4510612,
+    "particle": {
+      "options": {
+        "type": "galacticpurpose:aether_mote"
+      },
+      "probability": 0.011
+    }
+  },
+  "features": [
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [
+      "galacticpurpose:ore_aetherium",
+      "galacticpurpose:ore_ark_titanium"
+    ],
+    [],
+    [],
+    [
+      "galacticpurpose:trees_aetherwood_sparse",
+      "galacticpurpose:sanctuary_blossom_patch"
+    ],
+    []
+  ],
+  "has_precipitation": true,
+  "spawn_costs": {},
+  "spawners": {
+    "ambient": [
+      {
+        "type": "galacticpurpose:aether_manta",
+        "weight": 18,
+        "minCount": 1,
+        "maxCount": 3
+      }
+    ],
+    "axolotls": [],
+    "creature": [
+      {
+        "type": "galacticpurpose:luminous_grazer",
+        "weight": 10,
+        "minCount": 1,
+        "maxCount": 3
+      }
+    ],
+    "misc": [],
+    "monster": [],
+    "underground_water_creature": [],
+    "water_ambient": [],
+    "water_creature": []
+  },
+  "temperature": 0.65
+}

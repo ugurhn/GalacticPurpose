@@ -1,0 +1,32 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "CMC",
+    "LRL",
+    "IEI"
+  ],
+  "key": {
+    "C": {
+      "item": "minecraft:copper_block"
+    },
+    "M": {
+      "item": "galacticpurpose:martian_magneto_core"
+    },
+    "L": {
+      "item": "galacticpurpose:lead_concrete"
+    },
+    "R": {
+      "item": "minecraft:redstone_block"
+    },
+    "I": {
+      "item": "minecraft:iron_ingot"
+    },
+    "E": {
+      "item": "galacticpurpose:lead_energy_cell"
+    }
+  },
+  "result": {
+    "id": "galacticpurpose:magnetosphere_tower",
+    "count": 1
+  }
+}

@@ -49,10 +49,10 @@ public final class SphereMeshHelper {
 			.createCompositeState(false)
 	);
 
-	private static final int LAT_STEPS = 10;
-	private static final int LON_STEPS = 18;
+	private static final int LAT_STEPS = 16;
+	private static final int LON_STEPS = 28;
 	private static final float[][][] UNIT_SPHERE = new float[LAT_STEPS + 1][LON_STEPS + 1][3];
-	private static final int RING_SEGMENTS = 20;
+	private static final int RING_SEGMENTS = 36;
 	private static final float[] RING_COS = new float[RING_SEGMENTS + 1];
 	private static final float[] RING_SIN = new float[RING_SEGMENTS + 1];
 
@@ -383,22 +383,28 @@ public final class SphereMeshHelper {
 			int dr = Math.round(Mth.lerp(heat, baseR, 255));
 			int dg = Math.round(Mth.lerp(heat, baseG, 130));
 			int db = Math.round(Mth.lerp(heat, baseB, 38));
-			drawDebrisCube(solidVc, pose, sx, sy, sz, size, dr, dg, db);
+			drawDebrisCube(solidVc, pose, sx, sy, sz, size, ang + time * 2.2f, dr, dg, db);
 		}
 	}
 
 	private static void drawDebrisCube(
 		VertexConsumer vc, PoseStack.Pose pose,
-		float cx, float cy, float cz, float h,
+		float cx, float cy, float cz, float h, float spinAngle,
 		int r, int g, int b
 	) {
-		// 6 outward CCW faces of a fast tumbling chunk
-		emitCubeQuad(vc, pose, cx - h, cy + h, cz - h, cx - h, cy + h, cz + h, cx + h, cy + h, cz + h, cx + h, cy + h, cz - h, 0, 1, 0, r, g, b);
-		emitCubeQuad(vc, pose, cx - h, cy - h, cz + h, cx - h, cy - h, cz - h, cx + h, cy - h, cz - h, cx + h, cy - h, cz + h, 0, -1, 0, r, g, b);
-		emitCubeQuad(vc, pose, cx - h, cy - h, cz + h, cx + h, cy - h, cz + h, cx + h, cy + h, cz + h, cx - h, cy + h, cz + h, 0, 0, 1, r, g, b);
-		emitCubeQuad(vc, pose, cx + h, cy - h, cz - h, cx - h, cy - h, cz - h, cx - h, cy + h, cz - h, cx + h, cy + h, cz - h, 0, 0, -1, r, g, b);
-		emitCubeQuad(vc, pose, cx + h, cy - h, cz + h, cx + h, cy - h, cz - h, cx + h, cy + h, cz - h, cx + h, cy + h, cz + h, 1, 0, 0, r, g, b);
-		emitCubeQuad(vc, pose, cx - h, cy - h, cz - h, cx - h, cy - h, cz + h, cx - h, cy + h, cz + h, cx - h, cy + h, cz - h, -1, 0, 0, r, g, b);
+		float ca = Mth.cos(spinAngle);
+		float sa = Mth.sin(spinAngle);
+		float x00 = cx + (-h * ca - -h * sa), z00 = cz + (-h * sa + -h * ca);
+		float x10 = cx + (h * ca - -h * sa),  z10 = cz + (h * sa + -h * ca);
+		float x11 = cx + (h * ca - h * sa),   z11 = cz + (h * sa + h * ca);
+		float x01 = cx + (-h * ca - h * sa),  z01 = cz + (-h * sa + h * ca);
+		float y0 = cy - h, y1 = cy + h;
+		emitCubeQuad(vc, pose, x00, y1, z00, x01, y1, z01, x11, y1, z11, x10, y1, z10, 0, 1, 0, r, g, b);
+		emitCubeQuad(vc, pose, x01, y0, z01, x00, y0, z00, x10, y0, z10, x11, y0, z11, 0, -1, 0, r, g, b);
+		emitCubeQuad(vc, pose, x01, y0, z01, x11, y0, z11, x11, y1, z11, x01, y1, z01, 0, 0, 1, r, g, b);
+		emitCubeQuad(vc, pose, x10, y0, z10, x00, y0, z00, x00, y1, z00, x10, y1, z10, 0, 0, -1, r, g, b);
+		emitCubeQuad(vc, pose, x11, y0, z11, x10, y0, z10, x10, y1, z10, x11, y1, z11, 1, 0, 0, r, g, b);
+		emitCubeQuad(vc, pose, x00, y0, z00, x01, y0, z01, x01, y1, z01, x00, y1, z00, -1, 0, 0, r, g, b);
 	}
 
 	private static void emitCubeQuad(

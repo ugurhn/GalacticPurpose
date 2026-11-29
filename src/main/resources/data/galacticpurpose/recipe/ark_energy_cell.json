@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "pattern": [
+    "TAT",
+    "QLQ",
+    "TAT"
+  ],
+  "key": {
+    "T": {
+      "item": "galacticpurpose:ark_titanium_ingot"
+    },
+    "A": {
+      "item": "galacticpurpose:aetherium_crystal"
+    },
+    "Q": {
+      "item": "galacticpurpose:quantum_crystal"
+    },
+    "L": {
+      "item": "galacticpurpose:lead_energy_cell"
+    }
+  },
+  "result": {
+    "count": 1,
+    "id": "galacticpurpose:ark_energy_cell"
+  }
+}

@@ -142,13 +142,29 @@ public final class ErebusSkyRenderer implements DimensionRenderingRegistry.SkyRe
 			float sz = STAR_DIR[i * 3 + 2];
 			float cx = sx * d, cy = sy * d, cz = sz * d;
 			float r = STAR_SIZE[i];
+			// Tangent billboard basis orthogonal to radial vector so every star stays crisp from every angle
+			float ux = -sz, uz = sx;
+			float uLen = Mth.sqrt(ux * ux + uz * uz);
+			if (uLen < 0.001f) {
+				ux = 1.0f;
+				uz = 0.0f;
+			} else {
+				ux /= uLen;
+				uz /= uLen;
+			}
+			float vx = sy * uz;
+			float vy = sz * ux - sx * uz;
+			float vz = -sy * ux;
+			ux *= r; uz *= r;
+			vx *= r; vy *= r; vz *= r;
+
 			int rgb = STAR_RGB[i];
 			int cr = (rgb >> 16) & 0xFF, cg = (rgb >> 8) & 0xFF, cb = rgb & 0xFF;
 			int a = Math.round((130 + (i % 110)) * visibility);
-			builder.addVertex(this.starMatrix, cx - r, cy - r, cz).setColor(cr, cg, cb, a);
-			builder.addVertex(this.starMatrix, cx + r, cy - r, cz).setColor(cr, cg, cb, a);
-			builder.addVertex(this.starMatrix, cx + r, cy + r, cz).setColor(cr, cg, cb, a);
-			builder.addVertex(this.starMatrix, cx - r, cy + r, cz).setColor(cr, cg, cb, a);
+			builder.addVertex(this.starMatrix, cx - ux - vx, cy - vy, cz - uz - vz).setColor(cr, cg, cb, a);
+			builder.addVertex(this.starMatrix, cx + ux - vx, cy - vy, cz + uz - vz).setColor(cr, cg, cb, a);
+			builder.addVertex(this.starMatrix, cx + ux + vx, cy + vy, cz + uz + vz).setColor(cr, cg, cb, a);
+			builder.addVertex(this.starMatrix, cx - ux + vx, cy + vy, cz - uz + vz).setColor(cr, cg, cb, a);
 		}
 		flush(builder);
 	}
@@ -186,7 +202,8 @@ public final class ErebusSkyRenderer implements DimensionRenderingRegistry.SkyRe
 			.rotateZ((float) Math.toRadians(8.0))
 			.rotateX((float) Math.toRadians(83.0));
 
-		// Switch to additive plasma light so overlapping relativistic glow layers brighten smoothly instead of darkening!
+		// Switch to additive plasma light with relativistic accretion core shader (Iris-safe fallback)
+		RenderSystem.setShader(com.galacticpurpose.client.render.GalacticShaders::singularityDiskOrFallback);
 		RenderSystem.blendFunc(GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE);
 
 		// 1. Far half of accretion disk (behind event horizon)
@@ -200,12 +217,14 @@ public final class ErebusSkyRenderer implements DimensionRenderingRegistry.SkyRe
 		flush(halo);
 
 		// 3. Pure pitch-black Event Horizon shadow sphere (opaque alpha blend cleanly punches out background)
+		RenderSystem.setShader(GameRenderer::getPositionColorShader);
 		RenderSystem.defaultBlendFunc();
 		BufferBuilder core = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
 		emitDisc(core, bhMat, 7.65f, 0, 0, 0, 255);
 		flush(core);
 
 		// 4. Razor-thin blinding photon ring + smooth soft-edged near equatorial belt (additive glow -> zero cut edge!)
+		RenderSystem.setShader(com.galacticpurpose.client.render.GalacticShaders::singularityDiskOrFallback);
 		RenderSystem.blendFunc(GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE);
 		BufferBuilder photonRing = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
 		emitPhotonRing(photonRing, bhMat, timeSeconds, fr, fg, fb);
@@ -214,6 +233,7 @@ public final class ErebusSkyRenderer implements DimensionRenderingRegistry.SkyRe
 		BufferBuilder diskFront = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
 		emitPlasmaDiskHalf(diskFront, scratchDiskMat, 0, SEGMENTS / 2, timeSeconds, fr, fg, fb, 1.0f);
 		flush(diskFront);
+		RenderSystem.setShader(GameRenderer::getPositionColorShader);
 	}
 
 	private static void emitPlasmaDiskHalf(

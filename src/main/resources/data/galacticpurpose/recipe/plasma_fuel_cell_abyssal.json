@@ -1,0 +1,29 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "ASA",
+    "BFB",
+    "ALA"
+  ],
+  "key": {
+    "A": {
+      "item": "galacticpurpose:abyssal_scale"
+    },
+    "S": {
+      "item": "galacticpurpose:bio_chitin"
+    },
+    "B": {
+      "item": "galacticpurpose:exotic_bio_fuel"
+    },
+    "F": {
+      "item": "galacticpurpose:starship_fuel_cell"
+    },
+    "L": {
+      "item": "galacticpurpose:lead_ingot"
+    }
+  },
+  "result": {
+    "id": "galacticpurpose:plasma_fuel_cell",
+    "count": 2
+  }
+}

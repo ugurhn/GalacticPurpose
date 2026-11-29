@@ -138,4 +138,21 @@ class WormholeStabilityCalculatorTest {
 		assertTrue(WormholeStabilityCalculator.isPastPointOfNoReturn(WormholeState.UNSTABLE, true, 7_000.0f, 12.0f));
 		assertTrue(WormholeStabilityCalculator.isPastPointOfNoReturn(WormholeState.OPEN, false, 6_000.0f, 90.0f));
 	}
+
+	@Test
+	void removingCoordinateCardWhileOpenKeepsWormholeStableInStandby() {
+		WormholeStepResult swapped = WormholeStabilityCalculator.step(
+			WormholeState.OPEN,
+			true,
+			false,
+			6_000.0f,
+			98.0f,
+			100.0f,
+			500,
+			500,
+			100_000L
+		);
+		assertEquals(WormholeState.OPEN, swapped.nextState());
+		assertFalse(swapped.meltdown());
+	}
 }

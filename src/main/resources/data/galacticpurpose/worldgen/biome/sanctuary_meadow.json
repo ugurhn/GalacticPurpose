@@ -1,35 +1,67 @@
 {
-  "carvers": {},
+  "carvers": {
+    "air": [
+      "galacticpurpose:planet_cave",
+      "galacticpurpose:planet_cave_deep",
+      "galacticpurpose:planet_canyon"
+    ]
+  },
   "downfall": 0.6,
   "effects": {
     "fog_color": 8177608,
     "sky_color": 7907327,
-    "water_color": 4159204,
-    "water_fog_color": 329011
+    "water_color": 3328724,
+    "water_fog_color": 1335132,
+    "grass_color": 4641684,
+    "foliage_color": 3788176,
+    "particle": {
+      "options": {
+        "type": "galacticpurpose:aether_mote"
+      },
+      "probability": 0.008
+    }
   },
   "features": [
-    [], [], [], [], [], [],
-    ["minecraft:ore_iron_upper", "minecraft:ore_copper", "minecraft:ore_coal_upper"],
-    [], [],
-    ["minecraft:trees_plains", "minecraft:flower_plains", "minecraft:patch_grass_plain", "galacticpurpose:sanctuary_blossom_patch"],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [
+      "galacticpurpose:ore_ark_titanium"
+    ],
+    [],
+    [],
+    [
+      "galacticpurpose:trees_aetherwood_meadow",
+      "galacticpurpose:sanctuary_blossom_patch"
+    ],
     []
   ],
   "has_precipitation": true,
   "spawn_costs": {},
   "spawners": {
-    "ambient": [],
+    "ambient": [
+      {
+        "type": "galacticpurpose:aether_manta",
+        "weight": 12,
+        "minCount": 1,
+        "maxCount": 3
+      }
+    ],
     "axolotls": [],
     "creature": [
-      { "type": "minecraft:sheep", "maxCount": 4, "minCount": 2, "weight": 12 },
-      { "type": "minecraft:cow", "maxCount": 4, "minCount": 2, "weight": 10 },
-      { "type": "minecraft:chicken", "maxCount": 4, "minCount": 2, "weight": 10 },
-      { "type": "minecraft:horse", "maxCount": 4, "minCount": 2, "weight": 5 }
+      {
+        "type": "galacticpurpose:luminous_grazer",
+        "weight": 18,
+        "minCount": 2,
+        "maxCount": 4
+      }
     ],
     "misc": [],
     "monster": [],
-    "underground_water_creature": [
-      { "type": "minecraft:glow_squid", "maxCount": 4, "minCount": 2, "weight": 8 }
-    ],
+    "underground_water_creature": [],
     "water_ambient": [],
     "water_creature": []
   },

@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/cube_bottom_top",
+  "textures": {
+    "top": "galacticpurpose:block/solar_array_core_top",
+    "bottom": "galacticpurpose:block/machine_side",
+    "side": "galacticpurpose:block/solar_array_core_side"
+  }
+}

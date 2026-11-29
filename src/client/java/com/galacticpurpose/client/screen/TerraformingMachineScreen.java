@@ -31,8 +31,11 @@ public class TerraformingMachineScreen extends AbstractContainerScreen<Terraform
 		graphics.renderOutline(x, y, this.imageWidth, this.imageHeight, 0xFF4A5568);
 		graphics.fill(x + 4, y + 18, x + this.imageWidth - 4, y + 89, 0xFF11161F);
 
-		// Battery slot frame (slot is at 12, 46)
-		drawSlotBox(graphics, x + 11, y + 45);
+		// Slot 0: Battery (12, 26) & Slot 1: 3x Catalyst (12, 62)
+		drawSlotBox(graphics, x + 11, y + 25);
+		graphics.renderOutline(x + 11, y + 25, 18, 18, 0xFF00D4FF);
+		drawSlotBox(graphics, x + 11, y + 61);
+		graphics.renderOutline(x + 11, y + 61, 18, 18, this.menu.isCatalystBoosted() ? 0xFF4ADE80 : 0xFFF59E0B);
 
 		// Energy bar (x + 34, y + 23, width 10, height 60)
 		int barX = x + 34;
@@ -71,12 +74,25 @@ public class TerraformingMachineScreen extends AbstractContainerScreen<Terraform
 		graphics.drawString(this.font, this.playerInventoryTitle, this.inventoryLabelX, this.inventoryLabelY, 0xCBD5E1, false);
 
 		MachineStatus status = this.menu.status();
+		Component statusComp;
+		if (status == MachineStatus.MISSING_PREREQUISITE) {
+			var mt = this.menu.machineType();
+			statusComp = Component.translatable(
+				"gui.galacticpurpose.status.missing_prereq_detail",
+				Math.round(mt.minHeatPercent()),
+				Math.round(mt.minPressurePercent())
+			);
+		} else if (status == MachineStatus.ACTIVE && this.menu.isCatalystBoosted()) {
+			statusComp = Component.translatable("gui.galacticpurpose.status.active_boosted");
+		} else {
+			statusComp = Component.translatable(status.translationKey());
+		}
 		graphics.drawString(
 			this.font,
-			Component.translatable(status.translationKey()),
+			statusComp,
 			52,
 			24,
-			status.colorRgb(),
+			status == MachineStatus.ACTIVE && this.menu.isCatalystBoosted() ? 0x4ADE80 : status.colorRgb(),
 			false
 		);
 

@@ -1,0 +1,16 @@
+{
+  "parent": "galacticpurpose:hephaestus_iv",
+  "criteria": {
+    "killed_ignis": {
+      "conditions": { "entity": { "type": "galacticpurpose:ignis_foundry_warden" } },
+      "trigger": "minecraft:player_killed_entity"
+    }
+  },
+  "display": {
+    "description": { "translate": "advancement.galacticpurpose.boss_ignis.desc" },
+    "frame": "challenge",
+    "icon": { "count": 1, "id": "galacticpurpose:fusion_core" },
+    "title": { "translate": "advancement.galacticpurpose.boss_ignis.title" }
+  },
+  "requirements": [["killed_ignis"]]
+}

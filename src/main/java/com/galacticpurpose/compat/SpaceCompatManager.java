@@ -1,11 +1,15 @@
 package com.galacticpurpose.compat;
 
+import com.galacticpurpose.GalacticPurpose;
 import com.galacticpurpose.config.ModConfig;
 import com.galacticpurpose.item.LeadArmorItem;
 import com.galacticpurpose.item.ThermalArmorItem;
 import com.galacticpurpose.terraforming.MarsTerraformingState;
 import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
@@ -16,12 +20,40 @@ import java.lang.invoke.MethodType;
 
 /**
  * Resolves the active {@link SpaceCompat} bridge at startup without hard-crashing if GC5 is absent.
+ * Uses Galacticraft 5 / Ad Astra's Mars dimension when present, and seamlessly falls back to
+ * Galactic Purpose's built-in {@code galacticpurpose:mars} dimension in standalone play!
  */
 public final class SpaceCompatManager {
+	public static final ResourceKey<Level> BUILTIN_MARS_KEY =
+		ResourceKey.create(Registries.DIMENSION, GalacticPurpose.id("mars"));
 	private static SpaceCompat active = new BaseSpaceCompat(false, null);
 	private static volatile boolean clientMarsBreathable = false;
 
 	private SpaceCompatManager() {
+	}
+
+	/**
+	 * Resolves the active Mars ServerLevel: prefers configured GC5/space-mod Mars when installed,
+	 * otherwise returns Galactic Purpose's built-in {@code galacticpurpose:mars} dimension.
+	 */
+	public static ServerLevel resolveMarsLevel(MinecraftServer server) {
+		if (server == null) {
+			return null;
+		}
+		ResourceLocation configured = ResourceLocation.tryParse(ModConfig.get().marsDimensionId());
+		if (configured != null) {
+			ServerLevel preferred = server.getLevel(ResourceKey.create(Registries.DIMENSION, configured));
+			if (preferred != null) {
+				return preferred;
+			}
+		}
+		for (ServerLevel lvl : server.getAllLevels()) {
+			ResourceLocation id = lvl.dimension().location();
+			if ("mars".equals(id.getPath()) && !id.equals(BUILTIN_MARS_KEY.location())) {
+				return lvl;
+			}
+		}
+		return server.getLevel(BUILTIN_MARS_KEY);
 	}
 
 	public static void initialize() {

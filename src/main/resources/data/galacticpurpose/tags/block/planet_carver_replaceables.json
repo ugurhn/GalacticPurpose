@@ -1,0 +1,15 @@
+{
+  "replace": false,
+  "values": [
+    "#minecraft:overworld_carver_replaceables",
+    "galacticpurpose:scorched_basalt",
+    "galacticpurpose:volcanic_slagstone",
+    "galacticpurpose:ember_ash",
+    "galacticpurpose:abyssal_shale",
+    "galacticpurpose:abyssal_coralstone",
+    "galacticpurpose:cryo_slate",
+    "galacticpurpose:frost_obsidian",
+    "galacticpurpose:luminous_limestone",
+    "galacticpurpose:sanctuary_loam"
+  ]
+}

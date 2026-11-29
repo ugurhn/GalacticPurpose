@@ -5,11 +5,6 @@
       "rolls": 1,
       "entries": [{ "type": "minecraft:item", "name": "galacticpurpose:bio_stabilizer" }],
       "conditions": [{ "condition": "minecraft:survives_explosion" }]
-    },
-    {
-      "rolls": 1,
-      "entries": [{ "type": "minecraft:item", "name": "galacticpurpose:expedition_log_2" }],
-      "conditions": [{ "condition": "minecraft:survives_explosion" }]
     }
   ]
 }

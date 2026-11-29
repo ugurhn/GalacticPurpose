@@ -59,6 +59,10 @@ public class WormholeCoreBlockEntityRenderer implements BlockEntityRenderer<Worm
 		float time = (gameTime + partialTick) * 0.05f;
 
 		WormholeState state = core.wormholeState();
+		if (state == WormholeState.IDLE && !core.isStructureValid()) {
+			core.clientVisualRadius = -1.0f;
+			return;
+		}
 		WormholeTier tier = core.activeTier();
 		boolean colossal = tier == WormholeTier.COLOSSAL;
 		float tierScale = tier.coreRadius() / 1.25f;
@@ -73,6 +77,25 @@ public class WormholeCoreBlockEntityRenderer implements BlockEntityRenderer<Worm
 			if (WormholeMultiblockValidator.isInjectorIntact(level, pos, tier)) mask |= 16;
 			core.clientSideIntactMask = mask;
 			core.clientMaskGameTime = gameTime;
+		}
+
+		// When IDLE with a completed frame, keep the solid metallic core block and show only subtle alignment lasers (no black hole yet!).
+		if (state == WormholeState.IDLE) {
+			poseStack.pushPose();
+			poseStack.translate(0.5, 0.5, 0.5);
+			float dist = tier.stabilizerDistance() - 0.55f;
+			float injDrop = tier.injectorDrop() - 0.55f;
+			float beamW = colossal ? 0.16f : 0.032f;
+			float innerStop = 0.55f;
+			int mask = core.clientSideIntactMask;
+			if ((mask & 1) != 0) SphereMeshHelper.drawMultiLayerBeam(poseStack, buffers, dist, 0.0f, 0.0f, innerStop, 0.0f, 0.0f, beamW, 56, 218, 255, 78, time);
+			if ((mask & 2) != 0) SphereMeshHelper.drawMultiLayerBeam(poseStack, buffers, -dist, 0.0f, 0.0f, -innerStop, 0.0f, 0.0f, beamW, 56, 218, 255, 78, time);
+			if ((mask & 4) != 0) SphereMeshHelper.drawMultiLayerBeam(poseStack, buffers, 0.0f, 0.0f, dist, 0.0f, 0.0f, innerStop, beamW, 56, 218, 255, 78, time);
+			if ((mask & 8) != 0) SphereMeshHelper.drawMultiLayerBeam(poseStack, buffers, 0.0f, 0.0f, -dist, 0.0f, 0.0f, -innerStop, beamW, 56, 218, 255, 78, time);
+			if ((mask & 16) != 0) SphereMeshHelper.drawMultiLayerBeam(poseStack, buffers, 0.0f, -injDrop, 0.0f, 0.0f, -innerStop, 0.0f, beamW, 255, 200, 78, 78, time);
+			poseStack.popPose();
+			core.clientVisualRadius = -1.0f;
+			return;
 		}
 
 		float chargeFrac = Mth.clamp(core.chargePercent() / 100.0f, 0.0f, 1.0f);

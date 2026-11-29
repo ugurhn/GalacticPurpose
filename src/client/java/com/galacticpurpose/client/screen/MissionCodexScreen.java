@@ -1,40 +1,82 @@
 package com.galacticpurpose.client.screen;
 
+import com.galacticpurpose.client.hud.ClientClimateState;
+import com.galacticpurpose.client.hud.ClientMarsState;
+import com.galacticpurpose.client.hud.ClientProgressionState;
+import com.galacticpurpose.client.hud.ClientStellarState;
 import com.galacticpurpose.client.render.WormholeHologramRenderer;
+import com.galacticpurpose.progression.MissionProgress;
 import com.galacticpurpose.registry.ModBlocks;
 import com.galacticpurpose.registry.ModItems;
+import com.galacticpurpose.stellar.StellarStage;
+import com.galacticpurpose.terraforming.MarsMagnetosphereRules;
+import com.galacticpurpose.terraforming.MarsProgressSnapshot;
 import com.galacticpurpose.wormhole.ExoplanetRoute;
 import com.galacticpurpose.wormhole.WormholeTier;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
+import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Interactive Visual Mission Codex & Engineering Tablet for Galactic Purpose:
- * 7 illustrated chapters with real 3D Minecraft item icons, live 3D Wormhole Hologram blueprint toggles,
- * universal RF/E + REI/JEI/EMI compatibility guide, and an interactive 3x3 visual crafting grid browser!
+ * Sci-Fi Flight Operations Tablet (HUD / FUI) Mission Codex for Galactic Purpose.
+ *
+ * <p>UX highlights:
+ * <ul>
+ *   <li>Auto-opens directly on the player's current active progression chapter!</li>
+ *   <li>Custom sleek dark-slate FUI sidebar rail with scaled item icons & live completion/active indicators (zero vanilla gray buttons).</li>
+ *   <li>Persistent top Command Bar with 6-segment mission progress tracker, live next-step directive, and 1-click "Active Act" jump.</li>
+ *   <li>Clickable Overview act cards + clickable item icons on every page that jump straight to their recipe.</li>
+ *   <li>Visual Quick-Pick Icon Grid on the Recipes page (1-click access to all 29 mod recipes + mouse wheel / keyboard support).</li>
+ * </ul>
  */
 public class MissionCodexScreen extends Screen {
-	private static final int CHAPTER_COUNT = 7;
+	private static final int CHAPTER_COUNT = 9;
+
+	// Design tokens (UI/UX Pro Max: HUD / Sci-Fi FUI dark palette, >=4.5:1 text contrast)
+	private static final int COL_BG_SHELL = 0xF4080C15;
+	private static final int COL_BG_HEADER = 0xFF0D1526;
+	private static final int COL_BG_RAIL = 0xFF070B13;
+	private static final int COL_BG_CARD = 0xCC111A2C;
+	private static final int COL_BG_CARD_ALT = 0xCC152238;
+	private static final int COL_BG_SLOT = 0xFF172236;
+	private static final int COL_BORDER = 0xFF1E3250;
+	private static final int COL_CYAN = 0xFF38BDF8;
+	private static final int COL_GOLD = 0xFFFACC15;
+	private static final int COL_GREEN = 0xFF22C55E;
+	private static final int COL_RED = 0xFFEF4444;
+	private static final int COL_ORANGE = 0xFFF97316;
+	private static final int COL_PURPLE = 0xFFA855F7;
+	private static final int COL_TEXT_PRIMARY = 0xFFF8FAFC;
+	private static final int COL_TEXT_SECONDARY = 0xFFCBD5E1;
+	private static final int COL_TEXT_MUTED = 0xFF94A3B8;
 
 	private record VisualRecipe(String titleKey, Item result, int resultCount, Item[] grid9) {
 	}
 
-	private record HoverItem(int x, int y, ItemStack stack) {
+	private record HoverItem(int x, int y, int size, ItemStack stack, int recipeIndex) {
+	}
+
+	private record ClickZone(int x, int y, int w, int h, Runnable action, Component hoverTip) {
+		boolean contains(double mx, double my) {
+			return mx >= x && mx <= x + w && my >= y && my <= y + h;
+		}
 	}
 
 	private static List<VisualRecipe> recipes;
 
-	private int selectedChapter = 0;
+	private int selectedChapter;
 	private int selectedRecipe = 0;
 	private int leftPos;
 	private int topPos;
@@ -42,18 +84,39 @@ public class MissionCodexScreen extends Screen {
 	private int panelH;
 
 	private final List<HoverItem> hoverItems = new ArrayList<>();
-	private Button holoPersonalBtn;
-	private Button holoColossalBtn;
-	private Button holoClearBtn;
-	private Button prevRecipeBtn;
-	private Button nextRecipeBtn;
+	private final List<ClickZone> clickZones = new ArrayList<>();
 
 	public MissionCodexScreen() {
 		super(Component.translatable("codex.galacticpurpose.title"));
+		this.selectedChapter = resolveActiveChapterIndex();
 	}
 
 	public static void open() {
 		Minecraft.getInstance().setScreen(new MissionCodexScreen());
+	}
+
+	/**
+	 * Computes the exact Codex chapter matching the player's current active progression stage!
+	 */
+	public static int resolveActiveChapterIndex() {
+		MissionProgress.Objective obj = ClientProgressionState.resolveLiveObjective();
+		int flags = ClientProgressionState.flags();
+		StellarStage stellar = ClientStellarState.stage();
+		int act = obj.actNumber();
+		if (act >= 1 && act <= 5) {
+			return act;
+		}
+		// Act 6 splits cleanly into Ch6 (Aether Reactor & Ark Colossus) vs Ch7 (Stellar Rebirth & Earth Restore)
+		boolean inStellarRebirth = MissionProgress.has(flags, MissionProgress.BIT_BOSS_COLOSSUS)
+			|| stellar != StellarStage.DYING_RED_GIANT;
+		return inStellarRebirth ? 7 : 6;
+	}
+
+	/**
+	 * Computes a live milestone-aware Next Objective translation key so players never feel lost!
+	 */
+	public static String resolveCurrentObjectiveKey() {
+		return ClientProgressionState.resolveLiveObjective().translationKey();
 	}
 
 	private static List<VisualRecipe> getRecipes() {
@@ -71,15 +134,44 @@ public class MissionCodexScreen extends Screen {
 			Item dia = Items.DIAMOND;
 			Item blaze = Items.BLAZE_POWDER;
 			Item ame = Items.AMETHYST_SHARD;
+			Item hull = ModBlocks.STARSHIP_HULL_PLATING.asItem();
+			Item arkTi = ModItems.ARK_TITANIUM_INGOT;
+			Item aether = ModItems.AETHERIUM_CRYSTAL;
 			Item a = Items.AIR;
 
 			recipes = List.of(
 				new VisualRecipe("block.galacticpurpose.solar_flux_generator", ModBlocks.SOLAR_FLUX_GENERATOR.asItem(), 1,
 					new Item[]{glass, glass, glass, copper, red, copper, lead, iron, lead}),
+				new VisualRecipe("block.galacticpurpose.flux_cable", ModBlocks.FLUX_CABLE.asItem(), 8,
+					new Item[]{a, a, a, copper, red, copper, lead, lead, lead}),
+				new VisualRecipe("block.galacticpurpose.superconductor_cable", ModBlocks.SUPERCONDUCTOR_CABLE.asItem(), 8,
+					new Item[]{ModBlocks.FLUX_CABLE.asItem(), ModItems.QUANTUM_CRYSTAL, ModBlocks.FLUX_CABLE.asItem(),
+						arkTi, redBlk, arkTi,
+						ModBlocks.FLUX_CABLE.asItem(), ModItems.QUANTUM_CRYSTAL, ModBlocks.FLUX_CABLE.asItem()}),
 				new VisualRecipe("item.galacticpurpose.lead_energy_cell", ModItems.LEAD_ENERGY_CELL, 1,
 					new Item[]{a, copper, a, lead, red, lead, lead, red, lead}),
+				new VisualRecipe("item.galacticpurpose.ignis_energy_cell", ModItems.IGNIS_ENERGY_CELL, 1,
+					new Item[]{ModItems.IGNIS_INGOT, redBlk, ModItems.IGNIS_INGOT,
+						ModItems.IGNIS_INGOT, ModItems.LEAD_ENERGY_CELL, ModItems.IGNIS_INGOT,
+						ModItems.IGNIS_INGOT, gold, ModItems.IGNIS_INGOT}),
+				new VisualRecipe("item.galacticpurpose.quantum_energy_cell", ModItems.QUANTUM_ENERGY_CELL, 1,
+					new Item[]{ModItems.QUANTUM_CRYSTAL, redBlk, ModItems.QUANTUM_CRYSTAL,
+						ModItems.QUANTUM_CRYSTAL, ModItems.IGNIS_ENERGY_CELL, ModItems.QUANTUM_CRYSTAL,
+						ModItems.QUANTUM_CRYSTAL, dia, ModItems.QUANTUM_CRYSTAL}),
+				new VisualRecipe("item.galacticpurpose.cryo_coolant_canister", ModItems.CRYO_COOLANT_CANISTER, 2,
+					new Item[]{a, copper, a, lead, Items.BLUE_ICE, lead, lead, Items.PACKED_ICE, lead}),
+				new VisualRecipe("block.galacticpurpose.starship_workbench", ModBlocks.STARSHIP_WORKBENCH.asItem(), 1,
+					new Item[]{hull, ModBlocks.REINFORCED_VIEWPORT_GLASS.asItem(), hull,
+						iron, Items.CRAFTING_TABLE, iron,
+						lead, redBlk, lead}),
+				new VisualRecipe("block.galacticpurpose.magnetosphere_tower", ModBlocks.MAGNETOSPHERE_TOWER.asItem(), 1,
+					new Item[]{copperBlk, ModItems.MARTIAN_MAGNETO_CORE, copperBlk,
+						concrete, redBlk, concrete,
+						iron, ModItems.LEAD_ENERGY_CELL, iron}),
 				new VisualRecipe("block.galacticpurpose.lead_concrete", concrete, 8,
 					new Item[]{lead, Items.GRAVEL, lead, Items.GRAVEL, Items.SAND, Items.GRAVEL, lead, Items.GRAVEL, lead}),
+				new VisualRecipe("block.galacticpurpose.leaded_door", ModBlocks.LEADED_DOOR.asItem(), 1,
+					new Item[]{concrete, lGlass, a, concrete, lead, a, concrete, lead, a}),
 				new VisualRecipe("block.galacticpurpose.thermal_heater", ModBlocks.THERMAL_HEATER.asItem(), 1,
 					new Item[]{iron, copper, iron, blaze, Items.FURNACE, blaze, iron, red, iron}),
 				new VisualRecipe("block.galacticpurpose.bio_distiller", ModBlocks.BIO_DISTILLER.asItem(), 1,
@@ -92,337 +184,689 @@ public class MissionCodexScreen extends Screen {
 					new Item[]{concrete, ame, concrete, ame, copperBlk, ame, concrete, redBlk, concrete}),
 				new VisualRecipe("block.galacticpurpose.wormhole_injector", ModBlocks.WORMHOLE_INJECTOR.asItem(), 1,
 					new Item[]{concrete, copperBlk, concrete, redBlk, dia, redBlk, concrete, copperBlk, concrete}),
+				new VisualRecipe("item.galacticpurpose.wormhole_cargo_drone", ModItems.WORMHOLE_CARGO_DRONE, 1,
+					new Item[]{hull, ModBlocks.REINFORCED_VIEWPORT_GLASS.asItem(), hull,
+						lead, ModBlocks.STARSHIP_CARGO_LOCKER.asItem(), lead,
+						Items.ENDER_EYE, redBlk, Items.ENDER_EYE}),
 				new VisualRecipe("item.galacticpurpose.thermal_chestplate", ModItems.THERMAL_CHESTPLATE, 1,
 					new Item[]{gold, a, gold, lead, blaze, lead, lead, gold, lead}),
 				new VisualRecipe("item.galacticpurpose.pressure_chestplate", ModItems.PRESSURE_CHESTPLATE, 1,
 					new Item[]{copper, a, copper, lead, copper, lead, copper, lead, copper}),
+				new VisualRecipe("item.galacticpurpose.ignis_thermal_blade", ModItems.IGNIS_THERMAL_BLADE, 1,
+					new Item[]{a, ModItems.THERMIUM_CRYSTAL, a, a, ModItems.IGNIS_INGOT, a, a, ModItems.BIO_CHITIN, a}),
+				new VisualRecipe("item.galacticpurpose.abyssal_harpoon", ModItems.ABYSSAL_HARPOON, 1,
+					new Item[]{a, ModItems.ABYSSAL_SCALE, ModItems.ABYSSAL_SCALE,
+						a, ModBlocks.PRESSURE_HULL_PLATING.asItem(), ModItems.ABYSSAL_SCALE,
+						ModItems.BIO_CHITIN, a, a}),
 				new VisualRecipe("item.galacticpurpose.quantum_core", ModItems.QUANTUM_CORE, 1,
 					new Item[]{concrete, ModItems.QUANTUM_CRYSTAL, concrete,
-						ModItems.FUSION_CORE, ModItems.BIO_STABILIZER, Items.ENDER_EYE,
+						ModItems.FUSION_CORE, ModItems.BIO_STABILIZER, ModItems.SINGULARITY_LENS,
 						concrete, redBlk, concrete}),
 				new VisualRecipe("block.galacticpurpose.ship_assembly_pad", ModBlocks.SHIP_ASSEMBLY_PAD.asItem(), 1,
-					new Item[]{ModBlocks.STARSHIP_HULL_PLATING.asItem(), ModBlocks.STARSHIP_HULL_PLATING.asItem(), ModBlocks.STARSHIP_HULL_PLATING.asItem(),
-						copperBlk, redBlk, copperBlk,
-						ModBlocks.STARSHIP_HULL_PLATING.asItem(), ModBlocks.STARSHIP_HULL_PLATING.asItem(), ModBlocks.STARSHIP_HULL_PLATING.asItem()}),
-				new VisualRecipe("item.galacticpurpose.starship_blueprint", ModItems.STARSHIP_BLUEPRINT, 1,
-					new Item[]{ModBlocks.STARSHIP_HULL_PLATING.asItem(), ModBlocks.REINFORCED_VIEWPORT_GLASS.asItem(), ModBlocks.STARSHIP_HULL_PLATING.asItem(),
-						ModBlocks.STARSHIP_THRUSTER_BLOCK.asItem(), ModBlocks.STARSHIP_HULL_PLATING.asItem(), ModBlocks.STARSHIP_THRUSTER_BLOCK.asItem(),
-						ModBlocks.STARSHIP_CARGO_LOCKER.asItem(), ModBlocks.STARSHIP_HELM.asItem(), ModBlocks.STARSHIP_CARGO_LOCKER.asItem()}),
+					new Item[]{hull, hull, hull, copperBlk, redBlk, copperBlk, hull, hull, hull}),
 				new VisualRecipe("item.galacticpurpose.starship_fuel_cell", ModItems.STARSHIP_FUEL_CELL, 2,
-					new Item[]{a, copper, a, lead, ModItems.EXOTIC_BIO_FUEL, lead, a, copper, a})
+					new Item[]{a, copper, a, lead, ModItems.EXOTIC_BIO_FUEL, lead, a, copper, a}),
+				new VisualRecipe("block.galacticpurpose.aether_reactor_core", ModBlocks.AETHER_REACTOR_CORE.asItem(), 1,
+					new Item[]{arkTi, aether, arkTi, aether, ModItems.QUANTUM_CORE, aether, arkTi, redBlk, arkTi}),
+				new VisualRecipe("block.galacticpurpose.stellar_control_console", ModBlocks.STELLAR_CONTROL_CONSOLE.asItem(), 1,
+					new Item[]{arkTi, ModBlocks.REINFORCED_VIEWPORT_GLASS.asItem(), arkTi,
+						aether, ModItems.STELLAR_SINGULARITY_MATRIX, aether,
+						arkTi, ModBlocks.STARSHIP_HELM.asItem(), arkTi}),
+				new VisualRecipe("item.galacticpurpose.singularity_destabilizer_coil", ModItems.SINGULARITY_DESTABILIZER_COIL, 1,
+					new Item[]{arkTi, ModItems.QUANTUM_CRYSTAL, arkTi,
+						ModItems.QUANTUM_CRYSTAL, ModBlocks.AETHER_REACTOR_COIL.asItem(), ModItems.QUANTUM_CRYSTAL,
+						arkTi, redBlk, arkTi}),
+				new VisualRecipe("item.galacticpurpose.protostar_ignition_seed", ModItems.PROTOSTAR_IGNITION_SEED, 1,
+					new Item[]{aether, ModItems.FUSION_CORE, aether,
+						ModItems.THERMIUM_CRYSTAL, ModItems.QUANTUM_CORE, ModItems.THERMIUM_CRYSTAL,
+						aether, arkTi, aether}),
+				new VisualRecipe("block.galacticpurpose.ark_biosphere_core", ModBlocks.ARK_BIOSPHERE_CORE.asItem(), 1,
+					new Item[]{arkTi, ModBlocks.REINFORCED_VIEWPORT_GLASS.asItem(), arkTi,
+						ModBlocks.SANCTUARY_BLOSSOM.asItem(), ModItems.BIO_STABILIZER, ModItems.AETHER_FRUIT,
+						arkTi, aether, arkTi})
 			);
 		}
 		return recipes;
 	}
 
+	private static int findRecipeIndex(Item item) {
+		List<VisualRecipe> list = getRecipes();
+		for (int i = 0; i < list.size(); i++) {
+			if (list.get(i).result() == item) {
+				return i;
+			}
+		}
+		return -1;
+	}
+
+	private static Item tabIcon(int chapter) {
+		return switch (chapter) {
+			case 0 -> ModItems.MISSION_CODEX;
+			case 1 -> ModBlocks.SOLAR_TELEMETRY_MONITOR.asItem();
+			case 2 -> ModBlocks.THERMAL_HEATER.asItem();
+			case 3 -> ModBlocks.MAGNETOSPHERE_TOWER.asItem();
+			case 4 -> ModBlocks.WORMHOLE_CORE.asItem();
+			case 5 -> ModItems.QUANTUM_CORE;
+			case 6 -> ModBlocks.AETHER_REACTOR_CORE.asItem();
+			case 7 -> ModBlocks.STELLAR_CONTROL_CONSOLE.asItem();
+			default -> ModBlocks.STARSHIP_WORKBENCH.asItem();
+		};
+	}
+
 	@Override
 	protected void init() {
-		this.panelW = Math.min(432, this.width - 10);
-		this.panelH = Math.min(242, this.height - 10);
+		this.panelW = Math.min(454, this.width - 10);
+		this.panelH = Math.min(266, this.height - 10);
 		this.leftPos = (this.width - this.panelW) / 2;
 		this.topPos = (this.height - this.panelH) / 2;
-
-		int navW = 94;
-		int navX = this.leftPos + 6;
-		for (int i = 0; i < CHAPTER_COUNT; i++) {
-			final int chapterIdx = i;
-			this.addRenderableWidget(Button.builder(
-				Component.translatable("codex.galacticpurpose.tab." + i),
-				btn -> selectChapter(chapterIdx)
-			).bounds(navX, this.topPos + 24 + i * 26, navW, 20).build());
-		}
-
-		int cx = this.leftPos + 110;
-		int cw = this.panelW - 118;
-		int bottomY = this.topPos + this.panelH - 24;
-
-		int btnW1 = Math.min(96, (cw - 8) / 3);
-		int btnW2 = Math.min(112, (cw - 8) / 3 + 12);
-		int btnW3 = Math.max(58, cw - btnW1 - btnW2 - 8);
-
-		this.holoPersonalBtn = this.addRenderableWidget(Button.builder(
-			Component.translatable("codex.galacticpurpose.btn.holo_personal"),
-			btn -> {
-				WormholeHologramRenderer.projectInFrontOfPlayer(WormholeTier.PERSONAL);
-				this.onClose();
-			}
-		).bounds(cx, bottomY, btnW1, 18).build());
-
-		this.holoColossalBtn = this.addRenderableWidget(Button.builder(
-			Component.translatable("codex.galacticpurpose.btn.holo_colossal"),
-			btn -> {
-				WormholeHologramRenderer.projectInFrontOfPlayer(WormholeTier.COLOSSAL);
-				this.onClose();
-			}
-		).bounds(cx + btnW1 + 4, bottomY, btnW2, 18).build());
-
-		this.holoClearBtn = this.addRenderableWidget(Button.builder(
-			Component.translatable("codex.galacticpurpose.btn.holo_clear"),
-			btn -> {
-				WormholeHologramRenderer.clear();
-				this.onClose();
-			}
-		).bounds(cx + btnW1 + btnW2 + 8, bottomY, btnW3, 18).build());
-
-		this.prevRecipeBtn = this.addRenderableWidget(Button.builder(
-			Component.literal("<"),
-			btn -> {
-				List<VisualRecipe> list = getRecipes();
-				this.selectedRecipe = (this.selectedRecipe - 1 + list.size()) % list.size();
-			}
-		).bounds(cx, bottomY, 28, 18).build());
-
-		this.nextRecipeBtn = this.addRenderableWidget(Button.builder(
-			Component.literal(">"),
-			btn -> {
-				List<VisualRecipe> list = getRecipes();
-				this.selectedRecipe = (this.selectedRecipe + 1) % list.size();
-			}
-		).bounds(cx + cw - 28, bottomY, 28, 18).build());
-
-		updateChapterButtons();
 	}
 
 	private void selectChapter(int chapter) {
-		this.selectedChapter = chapter;
-		updateChapterButtons();
+		this.selectedChapter = Math.max(0, Math.min(CHAPTER_COUNT - 1, chapter));
+		playClickSound();
 	}
 
-	private void updateChapterButtons() {
-		boolean wormholeTab = this.selectedChapter == 4;
-		boolean recipeTab = this.selectedChapter == 6;
-		if (this.holoPersonalBtn != null) {
-			this.holoPersonalBtn.visible = wormholeTab;
-			this.holoColossalBtn.visible = wormholeTab;
-			this.holoClearBtn.visible = wormholeTab;
+	private void openRecipeFor(int recipeIdx) {
+		List<VisualRecipe> list = getRecipes();
+		if (recipeIdx >= 0 && recipeIdx < list.size()) {
+			this.selectedRecipe = recipeIdx;
+			this.selectedChapter = 8;
+			playClickSound();
 		}
-		if (this.prevRecipeBtn != null) {
-			this.prevRecipeBtn.visible = recipeTab;
-			this.nextRecipeBtn.visible = recipeTab;
+	}
+
+	private void playClickSound() {
+		Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0f));
+	}
+
+	@Override
+	public boolean mouseClicked(double mouseX, double mouseY, int button) {
+		if (button == 0) {
+			for (ClickZone zone : this.clickZones) {
+				if (zone.contains(mouseX, mouseY)) {
+					zone.action().run();
+					return true;
+				}
+			}
+			for (HoverItem hi : this.hoverItems) {
+				if (hi.recipeIndex() >= 0
+					&& mouseX >= hi.x() && mouseX <= hi.x() + hi.size()
+					&& mouseY >= hi.y() && mouseY <= hi.y() + hi.size()) {
+					openRecipeFor(hi.recipeIndex());
+					return true;
+				}
+			}
 		}
+		return super.mouseClicked(mouseX, mouseY, button);
+	}
+
+	@Override
+	public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+		if (this.selectedChapter == 8 && Math.abs(scrollY) > 0.01) {
+			List<VisualRecipe> list = getRecipes();
+			int delta = scrollY > 0 ? -1 : 1;
+			this.selectedRecipe = (this.selectedRecipe + delta + list.size()) % list.size();
+			playClickSound();
+			return true;
+		}
+		return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
+	}
+
+	@Override
+	public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+		if (keyCode >= GLFW.GLFW_KEY_1 && keyCode <= GLFW.GLFW_KEY_9) {
+			selectChapter(keyCode - GLFW.GLFW_KEY_1);
+			return true;
+		}
+		if (keyCode == GLFW.GLFW_KEY_UP) {
+			selectChapter((this.selectedChapter - 1 + CHAPTER_COUNT) % CHAPTER_COUNT);
+			return true;
+		}
+		if (keyCode == GLFW.GLFW_KEY_DOWN) {
+			selectChapter((this.selectedChapter + 1) % CHAPTER_COUNT);
+			return true;
+		}
+		if (this.selectedChapter == 8 && (keyCode == GLFW.GLFW_KEY_LEFT || keyCode == GLFW.GLFW_KEY_RIGHT)) {
+			List<VisualRecipe> list = getRecipes();
+			int delta = keyCode == GLFW.GLFW_KEY_LEFT ? -1 : 1;
+			this.selectedRecipe = (this.selectedRecipe + delta + list.size()) % list.size();
+			playClickSound();
+			return true;
+		}
+		return super.keyPressed(keyCode, scanCode, modifiers);
 	}
 
 	@Override
 	public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-		// In Minecraft 1.21.1, Screen.render() calls renderBackground() ONCE before widgets.
-		// Drawing the Codex panel here (AFTER super.renderBackground blurs the world) keeps
-		// the panel, text, icons, and buttons 100% razor-sharp even with Menu Blur enabled!
-		super.renderBackground(g, mouseX, mouseY, partialTick);
-
-		// Outer sci-fi cosmic observatory frame
-		g.fill(this.leftPos, this.topPos, this.leftPos + this.panelW, this.topPos + this.panelH, 0xEE090E18);
-		g.renderOutline(this.leftPos, this.topPos, this.panelW, this.panelH, 0xFF38BDF8);
-		// Header bar & sidebar divider
-		g.fill(this.leftPos + 1, this.topPos + 1, this.leftPos + this.panelW - 1, this.topPos + 19, 0xFF101B2E);
-		g.fill(this.leftPos + 103, this.topPos + 20, this.leftPos + 104, this.topPos + this.panelH - 2, 0xFF1E3A5F);
-
-		// Active tab accent bar
-		int activeY = this.topPos + 24 + this.selectedChapter * 26;
-		g.fill(this.leftPos + 3, activeY, this.leftPos + 5, activeY + 20, 0xFFFACC15);
-
-		g.drawString(this.font, this.title, this.leftPos + 8, this.topPos + 6, 0xFFFACC15, true);
-		g.drawString(this.font, Component.translatable("codex.galacticpurpose.subtitle"),
-			this.leftPos + 110, this.topPos + 6, 0xFF94A3B8, false);
+		// Clean deep dark space backdrop scrim (zero distracting vanilla blur jitter)
+		g.fill(0, 0, this.width, this.height, 0xA804070E);
 	}
 
 	@Override
 	public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
 		this.hoverItems.clear();
+		this.clickZones.clear();
 		super.render(g, mouseX, mouseY, partialTick);
 
-		int cx = this.leftPos + 110;
-		int cy = this.topPos + 24;
-		int cw = this.panelW - 118;
+		int x = this.leftPos;
+		int y = this.topPos;
+		int w = this.panelW;
+		int h = this.panelH;
 
-		switch (this.selectedChapter) {
-			case 0 -> renderOverviewChapter(g, cx, cy, cw);
-			case 1 -> renderEarthCollapseChapter(g, cx, cy, cw);
-			case 2 -> renderMarsEnergyChapter(g, cx, cy, cw);
-			case 3 -> renderRedGiantChapter(g, cx, cy, cw);
-			case 4 -> renderWormholeChapter(g, cx, cy, cw);
-			case 5 -> renderErebusExoplanetsChapter(g, cx, cy, cw);
-			case 6 -> renderRecipesAndArmorChapter(g, cx, cy, cw);
+		int activeChapter = resolveActiveChapterIndex();
+		MissionProgress.Objective liveObj = ClientProgressionState.resolveLiveObjective();
+		int flags = ClientProgressionState.flags();
+		StellarStage stellar = ClientStellarState.stage();
+
+		// 1. Main Sci-Fi Tablet Shell + FUI Corner Reticle Brackets
+		g.fill(x, y, x + w, y + h, COL_BG_SHELL);
+		g.renderOutline(x, y, w, h, COL_BORDER);
+		drawCornerBrackets(g, x, y, w, h, COL_CYAN);
+
+		// 2. Top Command Header Bar (24px)
+		g.fill(x + 1, y + 1, x + w - 1, y + 24, COL_BG_HEADER);
+		g.fill(x + 1, y + 24, x + w - 1, y + 25, COL_BORDER);
+		// Animated subtle cyan telemetry scan pulse along header divider
+		int scanX = x + 4 + (int) (((System.currentTimeMillis() / 18L) % Math.max(20, w - 48)));
+		g.fill(scanX, y + 24, Math.min(x + w - 2, scanX + 38), y + 25, 0xAA38BDF8);
+
+		drawScaledIcon(g, x + 7, y + 6, new ItemStack(ModItems.MISSION_CODEX), 0.75f);
+		g.drawString(this.font, this.title, x + 23, y + 8, COL_GOLD, true);
+
+		// 6-Segment Live Mission Progress Bar in top header
+		int completedActs = 0;
+		for (int a = 0; a < 6; a++) {
+			if (MissionProgress.evaluateActStatus(a, flags, liveObj, stellar) == MissionProgress.ActStatus.COMPLETED) {
+				completedActs++;
+			}
+		}
+		int barStartX = x + 122;
+		int barY = y + 10;
+		for (int a = 0; a < 6; a++) {
+			MissionProgress.ActStatus st = MissionProgress.evaluateActStatus(a, flags, liveObj, stellar);
+			int segCol = switch (st) {
+				case COMPLETED -> COL_GREEN;
+				case ACTIVE -> COL_GOLD;
+				case UPCOMING -> 0xFF233552;
+			};
+			int sx = barStartX + a * 16;
+			g.fill(sx, barY, sx + 13, barY + 5, segCol);
+			if (st == MissionProgress.ActStatus.ACTIVE) {
+				g.renderOutline(sx - 1, barY - 1, 15, 7, 0xAAFFFFFF);
+			}
+		}
+		g.drawString(this.font, completedActs + "/6", barStartX + 100, y + 8, completedActs == 6 ? COL_GREEN : COL_TEXT_SECONDARY, false);
+
+		// Quick "Active Act" Jump Pill (shown whenever browsing another chapter!)
+		int closeX = x + w - 20;
+		if (this.selectedChapter != activeChapter) {
+			Component jumpTxt = Component.literal("★ ").append(Component.translatable("codex.galacticpurpose.btn.jump_active"));
+			int jw = this.font.width(jumpTxt) + 12;
+			int jx = closeX - jw - 5;
+			int jy = y + 5;
+			drawFuiPillButton(g, jx, jy, jw, 15, jumpTxt, COL_GOLD, 0xFF261E0A, mouseX, mouseY,
+				() -> selectChapter(activeChapter), null);
 		}
 
-		// Render crisp hover tooltip for any visual item icon on the current page
+		// Close [×] Button
+		boolean closeHover = mouseX >= closeX && mouseX <= closeX + 15 && mouseY >= y + 5 && mouseY <= y + 20;
+		g.fill(closeX, y + 5, closeX + 15, y + 20, closeHover ? 0xCC7F1D1D : 0x88162238);
+		g.renderOutline(closeX, y + 5, 15, 15, closeHover ? COL_RED : COL_BORDER);
+		g.drawCenteredString(this.font, "×", closeX + 8, y + 8, closeHover ? 0xFFFFFFFF : COL_TEXT_MUTED);
+		this.clickZones.add(new ClickZone(closeX, y + 5, 15, 15, this::onClose, null));
+
+		// 3. Left Sleek FUI Navigation Rail (114px wide, ZERO vanilla gray buttons!)
+		int railX = x + 1;
+		int railW = 114;
+		g.fill(railX, y + 25, railX + railW, y + h - 1, COL_BG_RAIL);
+		g.fill(railX + railW, y + 25, railX + railW + 1, y + h - 1, COL_BORDER);
+
+		int navItemW = railW - 8;
+		int navStartY = y + 29;
+		int navStepY = 25;
+		for (int i = 0; i < CHAPTER_COUNT; i++) {
+			final int chapterIdx = i;
+			int nx = railX + 4;
+			int ny = navStartY + i * navStepY;
+			int nh = 22;
+			boolean selected = (this.selectedChapter == i);
+			boolean hovered = mouseX >= nx && mouseX <= nx + navItemW && mouseY >= ny && mouseY <= ny + nh;
+			boolean isLiveActive = (i == activeChapter);
+			MissionProgress.ActStatus actStatus = actStatusForChapter(i, flags, liveObj, stellar);
+
+			int fillCol = selected ? 0xEE162A48 : (hovered ? 0xCC112038 : (isLiveActive ? 0xAA161D2B : 0x660B1220));
+			int barCol = isLiveActive ? COL_GOLD
+				: (actStatus == MissionProgress.ActStatus.COMPLETED ? COL_GREEN
+				: (selected ? COL_CYAN : 0xFF1F304A));
+			int outlineCol = selected ? (isLiveActive ? COL_GOLD : COL_CYAN)
+				: (hovered ? 0xFF2F5580 : (isLiveActive ? 0x77FACC15 : 0x441B2D48));
+
+			g.fill(nx, ny, nx + navItemW, ny + nh, fillCol);
+			g.renderOutline(nx, ny, navItemW, nh, outlineCol);
+			g.fill(nx, ny, nx + 3, ny + nh, barCol);
+
+			drawScaledIcon(g, nx + 6, ny + 5, new ItemStack(tabIcon(i)), 0.75f);
+
+			String rawLabel = Component.translatable("codex.galacticpurpose.tab." + i).getString();
+			String clippedLabel = this.font.plainSubstrByWidth(rawLabel, navItemW - 34);
+			int txtCol = selected ? COL_TEXT_PRIMARY
+				: (isLiveActive ? COL_GOLD
+				: (actStatus == MissionProgress.ActStatus.COMPLETED ? 0xFF86EFAC : COL_TEXT_SECONDARY));
+			g.drawString(this.font, clippedLabel, nx + 21, ny + 7, txtCol, false);
+
+			if (actStatus == MissionProgress.ActStatus.COMPLETED) {
+				g.drawString(this.font, "✓", nx + navItemW - 10, ny + 7, COL_GREEN, false);
+			} else if (isLiveActive) {
+				g.drawString(this.font, "●", nx + navItemW - 10, ny + 7, COL_GOLD, false);
+			}
+
+			this.clickZones.add(new ClickZone(nx, ny, navItemW, nh, () -> selectChapter(chapterIdx), null));
+		}
+
+		// 4. Right Content Area: Sticky Live Mission Directive Banner + Chapter Body + Micro-Footer
+		int cx = railX + railW + 7;
+		int cw = w - railW - 14;
+		int bannerY = y + 29;
+		renderLiveDirectiveBanner(g, cx, bannerY, cw, liveObj);
+
+		int bodyY = bannerY + 28;
+		int bodyH = h - (bodyY - y) - 16;
+
+		switch (this.selectedChapter) {
+			case 0 -> renderOverviewChapter(g, cx, bodyY, cw, mouseX, mouseY, flags, liveObj, stellar);
+			case 1 -> renderEarthCollapseChapter(g, cx, bodyY, cw);
+			case 2 -> renderMarsEnergyChapter(g, cx, bodyY, cw);
+			case 3 -> renderRedGiantChapter(g, cx, bodyY, cw);
+			case 4 -> renderWormholeChapter(g, cx, bodyY, cw, bodyH, mouseX, mouseY);
+			case 5 -> renderErebusExoplanetsChapter(g, cx, bodyY, cw, flags);
+			case 6 -> renderAetherAndBossesChapter(g, cx, bodyY, cw);
+			case 7 -> renderStellarRebirthChapter(g, cx, bodyY, cw);
+			case 8 -> renderRecipesAndArmorChapter(g, cx, bodyY, cw, mouseX, mouseY);
+		}
+
+		// Micro-footer keyboard & click tip
+		String footer = Component.translatable("codex.galacticpurpose.footer_keys").getString();
+		g.drawString(this.font, this.font.plainSubstrByWidth(footer, cw), cx, y + h - 11, 0xFF64748B, false);
+
+		// 5. Render Rich Hover Tooltips (Items with "Click for recipe" hint, or clickable zones)
 		for (HoverItem hi : this.hoverItems) {
-			if (mouseX >= hi.x && mouseX <= hi.x + 16 && mouseY >= hi.y && mouseY <= hi.y + 16) {
-				g.renderTooltip(this.font, hi.stack, mouseX, mouseY);
-				break;
+			if (mouseX >= hi.x() && mouseX <= hi.x() + hi.size() && mouseY >= hi.y() && mouseY <= hi.y() + hi.size()) {
+				List<Component> lines = new ArrayList<>();
+				lines.add(hi.stack().getHoverName().copy().withStyle(ChatFormatting.WHITE, ChatFormatting.BOLD));
+				if (hi.recipeIndex() >= 0 && this.selectedChapter != 8) {
+					lines.add(Component.translatable("codex.galacticpurpose.tip.click_recipe").withStyle(ChatFormatting.GOLD));
+				}
+				g.renderComponentTooltip(this.font, lines, mouseX, mouseY);
+				return;
+			}
+		}
+		for (ClickZone zone : this.clickZones) {
+			if (zone.hoverTip() != null && zone.contains(mouseX, mouseY)) {
+				g.renderTooltip(this.font, zone.hoverTip(), mouseX, mouseY);
+				return;
 			}
 		}
 	}
 
-	private void renderOverviewChapter(GuiGraphics g, int x, int y, int w) {
-		drawHeader(g, x, y, "codex.galacticpurpose.ch0.title", 0xFF38BDF8);
-		int yy = drawWrappedCompact(g, x, y + 11, w, "codex.galacticpurpose.ch0.intro", 0xFFE2E8F0, 2, 9);
+	private MissionProgress.ActStatus actStatusForChapter(int chapter, int flags, MissionProgress.Objective liveObj, StellarStage stellar) {
+		if (chapter >= 1 && chapter <= 5) {
+			return MissionProgress.evaluateActStatus(chapter - 1, flags, liveObj, stellar);
+		}
+		if (chapter == 6) {
+			boolean colossusDone = MissionProgress.has(flags, MissionProgress.BIT_BOSS_COLOSSUS) || stellar != StellarStage.DYING_RED_GIANT;
+			if (colossusDone) return MissionProgress.ActStatus.COMPLETED;
+			return liveObj.actNumber() == 6 ? MissionProgress.ActStatus.ACTIVE : MissionProgress.ActStatus.UPCOMING;
+		}
+		if (chapter == 7) {
+			return MissionProgress.evaluateActStatus(5, flags, liveObj, stellar);
+		}
+		return MissionProgress.ActStatus.UPCOMING;
+	}
 
+	private void renderLiveDirectiveBanner(GuiGraphics g, int x, int y, int w, MissionProgress.Objective liveObj) {
+		g.fill(x, y, x + w, y + 24, 0xDD0D1E34);
+		g.renderOutline(x, y, w, 24, 0xAA2A4D7A);
+		g.fill(x, y, x + 3, y + 24, COL_GOLD);
+
+		String actTag = Component.translatable("hud.galacticpurpose.objective_act_header", liveObj.actNumber()).getString();
+		g.drawString(this.font, this.font.plainSubstrByWidth(actTag, w - 12), x + 7, y + 3, COL_GOLD, false);
+		String objTxt = "▶ " + ClientProgressionState.formatObjectiveComponent(liveObj).getString();
+		g.drawString(this.font, this.font.plainSubstrByWidth(objTxt, w - 12), x + 7, y + 13, COL_TEXT_PRIMARY, false);
+	}
+
+	private void renderOverviewChapter(
+		GuiGraphics g, int x, int y, int w, int mouseX, int mouseY,
+		int flags, MissionProgress.Objective liveObj, StellarStage stellar
+	) {
 		Item[] stageIcons = {
 			ModBlocks.SOLAR_TELEMETRY_MONITOR.asItem(),
 			ModBlocks.THERMAL_HEATER.asItem(),
-			ModItems.EXOTIC_BIO_FUEL,
+			ModBlocks.MAGNETOSPHERE_TOWER.asItem(),
 			ModBlocks.WORMHOLE_CORE.asItem(),
-			ModItems.QUANTUM_CORE
+			ModItems.QUANTUM_CORE,
+			ModBlocks.STELLAR_CONTROL_CONSOLE.asItem()
 		};
-		int[] stageColors = {0xFFEF4444, 0xFF22C55E, 0xFFF97316, 0xFFA855F7, 0xFF38BDF8};
-		int rowY = yy + 4;
-		for (int i = 0; i < 5; i++) {
-			g.fill(x, rowY, x + w, rowY + 31, 0x88131E33);
-			g.fill(x, rowY, x + 2, rowY + 31, stageColors[i]);
-			drawIcon(g, x + 5, rowY + 7, new ItemStack(stageIcons[i]));
-			drawClipped(g, x + 25, rowY + 2, w - 28, "codex.galacticpurpose.ch0.s" + (i + 1) + ".t", stageColors[i]);
-			drawWrappedCompact(g, x + 25, rowY + 12, w - 28, "codex.galacticpurpose.ch0.s" + (i + 1) + ".d", 0xFFCBD5E1, 2, 9);
-			rowY += 34;
+		int[] stageColors = {COL_RED, COL_GREEN, COL_ORANGE, COL_PURPLE, COL_CYAN, COL_GOLD};
+		int[] targetChapters = {1, 2, 3, 4, 5, 6};
+
+		int rowY = y;
+		for (int i = 0; i < 6; i++) {
+			final int destChapter = (i == 5 && (MissionProgress.has(flags, MissionProgress.BIT_BOSS_COLOSSUS) || stellar != StellarStage.DYING_RED_GIANT))
+				? 7 : targetChapters[i];
+			MissionProgress.ActStatus status = MissionProgress.evaluateActStatus(i, flags, liveObj, stellar);
+			boolean hovered = mouseX >= x && mouseX <= x + w && mouseY >= rowY && mouseY <= rowY + 29;
+
+			int bgColor = switch (status) {
+				case COMPLETED -> hovered ? 0xCC123326 : 0x990D241B;
+				case ACTIVE -> hovered ? 0xDD1C3354 : 0xBB142742;
+				case UPCOMING -> hovered ? 0xCC162238 : 0x880E1626;
+			};
+			int barColor = status == MissionProgress.ActStatus.COMPLETED ? COL_GREEN
+				: (status == MissionProgress.ActStatus.ACTIVE ? COL_GOLD : stageColors[i]);
+			int borderCol = hovered ? COL_CYAN
+				: (status == MissionProgress.ActStatus.ACTIVE ? 0xBBFACC15 : 0x55223654);
+
+			g.fill(x, rowY, x + w, rowY + 29, bgColor);
+			g.renderOutline(x, rowY, w, 29, borderCol);
+			g.fill(x, rowY, x + 3, rowY + 29, barColor);
+			drawIcon(g, x + 6, rowY + 6, new ItemStack(stageIcons[i]));
+
+			String badgeKey = switch (status) {
+				case COMPLETED -> "codex.galacticpurpose.badge.done";
+				case ACTIVE -> "codex.galacticpurpose.badge.active";
+				case UPCOMING -> "codex.galacticpurpose.badge.next";
+			};
+			String badgeTxt = Component.translatable(badgeKey).getString();
+			int bw = this.font.width(badgeTxt) + 8;
+			int bx = x + w - bw - 5;
+			int badgeBg = status == MissionProgress.ActStatus.COMPLETED ? 0xAA14532D
+				: (status == MissionProgress.ActStatus.ACTIVE ? 0xAA713F12 : 0x881E293B);
+			g.fill(bx, rowY + 3, bx + bw, rowY + 13, badgeBg);
+			g.drawString(this.font, badgeTxt, bx + 4, rowY + 4, barColor, false);
+
+			String titleText = Component.translatable("codex.galacticpurpose.ch0.s" + (i + 1) + ".t").getString();
+			g.drawString(this.font, this.font.plainSubstrByWidth(titleText, w - bw - 38), x + 26, rowY + 3, barColor, false);
+			int descColor = status == MissionProgress.ActStatus.COMPLETED ? 0xFFBBF7D0
+				: (status == MissionProgress.ActStatus.ACTIVE ? COL_TEXT_PRIMARY : COL_TEXT_MUTED);
+			drawWrappedCompact(g, x + 26, rowY + 14, w - 32, "codex.galacticpurpose.ch0.s" + (i + 1) + ".d", descColor, 1, 9);
+
+			this.clickZones.add(new ClickZone(
+				x, rowY, w, 29,
+				() -> selectChapter(destChapter),
+				Component.translatable("codex.galacticpurpose.tip.click_chapter").withStyle(ChatFormatting.AQUA)
+			));
+			rowY += 32;
 		}
 	}
 
 	private void renderEarthCollapseChapter(GuiGraphics g, int x, int y, int w) {
-		drawHeader(g, x, y, "codex.galacticpurpose.ch1.title", 0xFFEF4444);
-		int yy = drawWrappedCompact(g, x, y + 11, w, "codex.galacticpurpose.ch1.body", 0xFFE2E8F0, 3, 9);
+		drawHeaderWithStatus(g, x, y, w, "codex.galacticpurpose.ch1.title", COL_RED,
+			Component.translatable("codex.galacticpurpose.ch1.live_day",
+				ClientClimateState.getDay(),
+				Component.translatable(ClientClimateState.getPhase().translationKey())).getString(),
+			COL_GOLD);
+
+		int yy = drawWrappedCompact(g, x, y + 14, w, "codex.galacticpurpose.ch1.body", COL_TEXT_SECONDARY, 3, 9);
 
 		String[] phases = {"p1", "p2", "p3", "p4"};
-		int[] colors = {0xFF22C55E, 0xFFFACC15, 0xFFF97316, 0xFFEF4444};
-		int py = yy + 5;
+		int[] colors = {COL_GREEN, COL_GOLD, COL_ORANGE, COL_RED};
+		int py = yy + 4;
 		for (int i = 0; i < 4; i++) {
-			g.fill(x, py, x + w, py + 22, 0x88131E33);
-			g.fill(x, py, x + 3, py + 22, colors[i]);
+			boolean cur = ClientClimateState.isActiveInDimension() && ClientClimateState.getPhase().ordinal() == i;
+			g.fill(x, py, x + w, py + 21, cur ? 0xCC1E2C47 : COL_BG_CARD);
+			if (cur) {
+				g.renderOutline(x, py, w, 21, colors[i]);
+			}
+			g.fill(x, py, x + 3, py + 21, colors[i]);
 			drawWrappedCompact(g, x + 7, py + 2, w - 10, "codex.galacticpurpose.ch1." + phases[i], colors[i], 2, 9);
-			py += 25;
+			py += 24;
 		}
 
-		// Visual key gear strip
-		int gy = py + 6;
-		drawClipped(g, x, gy, w, "codex.galacticpurpose.ch1.gear", 0xFFFACC15);
-		drawIconRow(g, x, gy + 12,
-			ModBlocks.LEAD_ORE.asItem(), ModItems.LEAD_INGOT, ModBlocks.LEAD_CONCRETE.asItem(),
-			ModBlocks.SOLAR_FLUX_GENERATOR.asItem(), ModItems.LEAD_ENERGY_CELL, ModItems.THERMAL_CHESTPLATE);
+		int gy = py + 4;
+		drawClipped(g, x, gy, w, "codex.galacticpurpose.ch1.gear", COL_GOLD);
+		drawIconRow(g, x, gy + 11,
+			ModBlocks.LEAD_CONCRETE.asItem(), ModBlocks.SOLAR_FLUX_GENERATOR.asItem(),
+			ModBlocks.FLUX_CABLE.asItem(), ModItems.THERMAL_CHESTPLATE,
+			ModBlocks.STARSHIP_WORKBENCH.asItem(), ModItems.STARSHIP_FUEL_CELL);
 	}
 
 	private void renderMarsEnergyChapter(GuiGraphics g, int x, int y, int w) {
-		drawHeader(g, x, y, "codex.galacticpurpose.ch2.title", 0xFF22C55E);
-		int yy = drawWrappedCompact(g, x, y + 11, w, "codex.galacticpurpose.ch2.body", 0xFFE2E8F0, 2, 9);
+		MarsProgressSnapshot snap = ClientMarsState.snapshot();
+		int towers = MarsMagnetosphereRules.activeTowerCount(ClientMarsState.getMagnetosphereMask());
+		drawHeaderWithStatus(g, x, y, w, "codex.galacticpurpose.ch2.title", COL_GREEN,
+			Component.translatable("codex.galacticpurpose.ch2.live_stats",
+				Math.round(snap.heatPercent()), Math.round(snap.pressurePercent()),
+				Math.round(snap.oxygenPercent()), towers).getString(),
+			COL_CYAN);
 
-		// 4 Terraforming Machines + Solar Flux Generator + Lead Energy Cell
-		drawIconRow(g, x, yy + 4,
+		int yy = drawWrappedCompact(g, x, y + 14, w, "codex.galacticpurpose.ch2.body", COL_TEXT_SECONDARY, 3, 9);
+
+		drawIconRow(g, x, yy + 3,
 			ModBlocks.THERMAL_HEATER.asItem(), ModBlocks.PRESSURE_DRILL.asItem(),
 			ModBlocks.FLORA_OXYGENATOR.asItem(), ModBlocks.ATMOSPHERE_CONDENSER.asItem(),
-			ModBlocks.SOLAR_FLUX_GENERATOR.asItem(), ModItems.LEAD_ENERGY_CELL);
+			ModBlocks.SOLAR_FLUX_GENERATOR.asItem(), ModBlocks.FLUX_CABLE.asItem(),
+			ModItems.LEAD_ENERGY_CELL);
 
-		int ty = yy + 27;
-		g.fill(x, ty, x + w, ty + 46, 0x88131E33);
-		g.renderOutline(x, ty, w, 46, 0xFF22C55E);
-		drawClipped(g, x + 5, ty + 5, w - 10, "codex.galacticpurpose.ch2.ti1", 0xFF38BDF8);
-		drawClipped(g, x + 5, ty + 18, w - 10, "codex.galacticpurpose.ch2.ti2", 0xFF4ADE80);
-		drawClipped(g, x + 5, ty + 31, w - 10, "codex.galacticpurpose.ch2.ti3", 0xFFFACC15);
+		int ty = yy + 25;
+		g.fill(x, ty, x + w, ty + 46, COL_BG_CARD);
+		g.renderOutline(x, ty, w, 46, 0x8822C55E);
+		g.fill(x, ty, x + 3, ty + 46, COL_GREEN);
+		drawClipped(g, x + 7, ty + 5, w - 12, "codex.galacticpurpose.ch2.ti1", COL_CYAN);
+		drawClipped(g, x + 7, ty + 18, w - 12, "codex.galacticpurpose.ch2.ti2", 0xFF4ADE80);
+		drawClipped(g, x + 7, ty + 31, w - 12, "codex.galacticpurpose.ch2.ti3", COL_GOLD);
 
-		int ey = ty + 52;
-		g.fill(x, ey, x + w, ey + 66, 0x88131E33);
-		g.renderOutline(x, ey, w, 66, 0xFF38BDF8);
-		drawClipped(g, x + 5, ey + 4, w - 10, "codex.galacticpurpose.ch2.compat_title", 0xFF38BDF8);
-		drawWrappedCompact(g, x + 5, ey + 15, w - 10, "codex.galacticpurpose.ch2.compat_body", 0xFFCBD5E1, 5, 9);
+		int ey = ty + 51;
+		g.fill(x, ey, x + w, ey + 56, COL_BG_CARD_ALT);
+		g.renderOutline(x, ey, w, 56, 0x8838BDF8);
+		g.fill(x, ey, x + 3, ey + 56, COL_CYAN);
+		drawClipped(g, x + 7, ey + 5, w - 12, "codex.galacticpurpose.ch2.compat_title", COL_CYAN);
+		drawWrappedCompact(g, x + 7, ey + 17, w - 12, "codex.galacticpurpose.ch2.compat_body", COL_TEXT_SECONDARY, 4, 9);
 	}
 
 	private void renderRedGiantChapter(GuiGraphics g, int x, int y, int w) {
-		drawHeader(g, x, y, "codex.galacticpurpose.ch3.title", 0xFFF97316);
-		int yy = drawWrappedCompact(g, x, y + 11, w, "codex.galacticpurpose.ch3.body", 0xFFE2E8F0, 2, 9);
+		drawHeader(g, x, y, "codex.galacticpurpose.ch3.title", COL_ORANGE);
+		int yy = drawWrappedCompact(g, x, y + 12, w, "codex.galacticpurpose.ch3.body", COL_TEXT_SECONDARY, 3, 9);
 
-		// Visual Fuel Chain: Bio-Bloom -> 2x Bio-Essence -> Bio-Distiller -> Exotic Bio-Fuel
-		int fy = yy + 6;
-		g.fill(x, fy, x + w, fy + 36, 0x88131E33);
-		drawClipped(g, x + 5, fy + 3, w - 10, "codex.galacticpurpose.ch3.chain", 0xFFFACC15);
+		int fy = yy + 4;
+		g.fill(x, fy, x + w, fy + 36, COL_BG_CARD);
+		g.renderOutline(x, fy, w, 36, COL_BORDER);
+		drawClipped(g, x + 6, fy + 3, w - 12, "codex.galacticpurpose.ch3.chain", COL_GOLD);
 		drawIcon(g, x + 6, fy + 15, new ItemStack(ModBlocks.MARS_BIO_BLOOM));
-		g.drawString(this.font, "->", x + 26, fy + 19, 0xFF94A3B8, false);
-		drawIcon(g, x + 40, fy + 15, new ItemStack(ModItems.MARS_BIO_ESSENCE, 2));
-		g.drawString(this.font, "->", x + 60, fy + 19, 0xFF94A3B8, false);
-		drawIcon(g, x + 74, fy + 15, new ItemStack(ModBlocks.BIO_DISTILLER));
-		g.drawString(this.font, "->", x + 94, fy + 19, 0xFF94A3B8, false);
-		drawIcon(g, x + 108, fy + 15, new ItemStack(ModItems.EXOTIC_BIO_FUEL));
-		g.drawString(this.font, "+", x + 130, fy + 19, 0xFF94A3B8, false);
-		drawIcon(g, x + 142, fy + 15, new ItemStack(ModBlocks.DEEP_SPACE_TELESCOPE));
-		g.drawString(this.font, "->", x + 162, fy + 19, 0xFF94A3B8, false);
-		drawIcon(g, x + 176, fy + 15, new ItemStack(ModItems.forCoordinateCard(ExoplanetRoute.HEPHAESTUS_IV)));
+		g.drawString(this.font, "→", x + 26, fy + 19, COL_CYAN, false);
+		drawIcon(g, x + 38, fy + 15, new ItemStack(ModItems.MARS_BIO_ESSENCE, 2));
+		g.drawString(this.font, "→", x + 58, fy + 19, COL_CYAN, false);
+		drawIcon(g, x + 70, fy + 15, new ItemStack(ModBlocks.BIO_DISTILLER));
+		g.drawString(this.font, "→", x + 90, fy + 19, COL_CYAN, false);
+		drawIcon(g, x + 102, fy + 15, new ItemStack(ModItems.EXOTIC_BIO_FUEL));
+		g.drawString(this.font, "+", x + 124, fy + 19, COL_GOLD, false);
+		drawIcon(g, x + 136, fy + 15, new ItemStack(ModBlocks.DEEP_SPACE_TELESCOPE));
+		g.drawString(this.font, "→", x + 156, fy + 19, COL_CYAN, false);
+		drawIcon(g, x + 168, fy + 15, new ItemStack(ModItems.forCoordinateCard(ExoplanetRoute.HEPHAESTUS_IV)));
 
-		// Radiation Bunker + Lead Suit box
-		int by = fy + 42;
-		g.fill(x, by, x + w, by + 84, 0x88131E33);
-		g.renderOutline(x, by, w, 84, 0xFFF97316);
-		drawClipped(g, x + 5, by + 4, w - 10, "codex.galacticpurpose.ch3.storm_title", 0xFFF97316);
-		drawWrappedCompact(g, x + 5, by + 15, w - 10, "codex.galacticpurpose.ch3.storm_body", 0xFFCBD5E1, 4, 9);
-		drawIconRow(g, x + 5, by + 60,
-			ModBlocks.SOLAR_TELEMETRY_MONITOR.asItem(), ModBlocks.LEAD_CONCRETE.asItem(),
-			ModBlocks.LEADED_GLASS.asItem(), ModItems.LEAD_HELMET, ModItems.LEAD_CHESTPLATE);
+		int by = fy + 41;
+		g.fill(x, by, x + w, by + 90, COL_BG_CARD_ALT);
+		g.renderOutline(x, by, w, 90, 0xAAEA580C);
+		g.fill(x, by, x + 3, by + 90, COL_ORANGE);
+		drawClipped(g, x + 7, by + 5, w - 12, "codex.galacticpurpose.ch3.storm_title", COL_ORANGE);
+		drawWrappedCompact(g, x + 7, by + 16, w - 12, "codex.galacticpurpose.ch3.storm_body", COL_TEXT_SECONDARY, 5, 9);
+		drawIconRow(g, x + 7, by + 65,
+			ModBlocks.MAGNETOSPHERE_TOWER.asItem(), ModBlocks.SOLAR_TELEMETRY_MONITOR.asItem(),
+			ModBlocks.LEAD_CONCRETE.asItem(), ModBlocks.LEADED_GLASS.asItem(),
+			ModBlocks.LEADED_DOOR.asItem(), ModItems.LEAD_CHESTPLATE);
 	}
 
-	private void renderWormholeChapter(GuiGraphics g, int x, int y, int w) {
-		drawHeader(g, x, y, "codex.galacticpurpose.ch4.title", 0xFFA855F7);
+	private void renderWormholeChapter(GuiGraphics g, int x, int y, int w, int bodyH, int mouseX, int mouseY) {
+		drawHeader(g, x, y, "codex.galacticpurpose.ch4.title", COL_PURPLE);
 
-		// Two-tier comparison cards
 		int cardW = (w - 6) / 2;
 		int cy = y + 12;
-		g.fill(x, cy, x + cardW, cy + 78, 0x88131E33);
-		g.renderOutline(x, cy, cardW, 78, 0xFF38BDF8);
-		drawClipped(g, x + 4, cy + 4, cardW - 8, "codex.galacticpurpose.ch4.t1_title", 0xFF38BDF8);
-		drawWrappedCompact(g, x + 4, cy + 15, cardW - 8, "codex.galacticpurpose.ch4.t1_body", 0xFFCBD5E1, 6, 9);
+		g.fill(x, cy, x + cardW, cy + 78, COL_BG_CARD);
+		g.renderOutline(x, cy, cardW, 78, 0xAA38BDF8);
+		g.fill(x, cy, x + 2, cy + 78, COL_CYAN);
+		drawClipped(g, x + 6, cy + 4, cardW - 10, "codex.galacticpurpose.ch4.t1_title", COL_CYAN);
+		drawWrappedCompact(g, x + 6, cy + 15, cardW - 10, "codex.galacticpurpose.ch4.t1_body", COL_TEXT_SECONDARY, 6, 9);
 
 		int rx = x + cardW + 6;
-		g.fill(rx, cy, rx + cardW, cy + 78, 0x88131E33);
-		g.renderOutline(rx, cy, cardW, 78, 0xFFFACC15);
-		drawClipped(g, rx + 4, cy + 4, cardW - 8, "codex.galacticpurpose.ch4.t2_title", 0xFFFACC15);
-		drawWrappedCompact(g, rx + 4, cy + 15, cardW - 8, "codex.galacticpurpose.ch4.t2_body", 0xFFCBD5E1, 6, 9);
+		g.fill(rx, cy, rx + cardW, cy + 78, COL_BG_CARD);
+		g.renderOutline(rx, cy, cardW, 78, 0xAAFACC15);
+		g.fill(rx, cy, rx + 2, cy + 78, COL_GOLD);
+		drawClipped(g, rx + 6, cy + 4, cardW - 10, "codex.galacticpurpose.ch4.t2_title", COL_GOLD);
+		drawWrappedCompact(g, rx + 6, cy + 15, cardW - 10, "codex.galacticpurpose.ch4.t2_body", COL_TEXT_SECONDARY, 6, 9);
 
-		// Required blocks strip + Hologram color legend
-		int ly = cy + 83;
+		int ly = cy + 82;
 		drawIconRow(g, x, ly,
 			ModBlocks.WORMHOLE_CORE.asItem(), ModBlocks.WORMHOLE_STABILIZER_PYLON.asItem(),
-			ModBlocks.WORMHOLE_INJECTOR.asItem(), ModBlocks.LEAD_CONCRETE.asItem(),
-			Items.BLUE_ICE, ModItems.EXOTIC_BIO_FUEL);
+			ModBlocks.WORMHOLE_INJECTOR.asItem(), ModItems.WORMHOLE_CARGO_DRONE,
+			ModItems.STRUCTURE_ASSEMBLER, ModItems.CRYO_COOLANT_CANISTER,
+			ModBlocks.SUPERCONDUCTOR_CABLE.asItem());
 
 		int wy = ly + 22;
-		g.fill(x, wy, x + w, wy + 56, 0x88240C10);
-		g.renderOutline(x, wy, w, 56, 0xFFEF4444);
-		drawClipped(g, x + 5, wy + 4, w - 10, "codex.galacticpurpose.ch4.warn_title", 0xFFEF4444);
-		drawWrappedCompact(g, x + 5, wy + 15, w - 10, "codex.galacticpurpose.ch4.warn_body", 0xFFFECACA, 4, 9);
+		g.fill(x, wy, x + w, wy + 48, 0xAA2A0E14);
+		g.renderOutline(x, wy, w, 48, 0xCCEF4444);
+		g.fill(x, wy, x + 3, wy + 48, COL_RED);
+		drawClipped(g, x + 7, wy + 4, w - 12, "codex.galacticpurpose.ch4.warn_title", COL_RED);
+		drawWrappedCompact(g, x + 7, wy + 15, w - 12, "codex.galacticpurpose.ch4.warn_body", 0xFFFECACA, 3, 9);
+
+		// Custom Sleek FUI Hologram Action Bar (zero ugly vanilla gray buttons!)
+		int btnY = y + bodyH - 18;
+		int b1w = (w - 8) / 3;
+		int b2w = b1w + 10;
+		int b3w = w - b1w - b2w - 8;
+		drawFuiPillButton(g, x, btnY, b1w, 17,
+			Component.translatable("codex.galacticpurpose.btn.holo_personal"), COL_CYAN, 0xFF0E233A, mouseX, mouseY,
+			() -> {
+				WormholeHologramRenderer.projectInFrontOfPlayer(WormholeTier.PERSONAL);
+				this.onClose();
+			}, null);
+		drawFuiPillButton(g, x + b1w + 4, btnY, b2w, 17,
+			Component.translatable("codex.galacticpurpose.btn.holo_colossal"), COL_GOLD, 0xFF28200B, mouseX, mouseY,
+			() -> {
+				WormholeHologramRenderer.projectInFrontOfPlayer(WormholeTier.COLOSSAL);
+				this.onClose();
+			}, null);
+		drawFuiPillButton(g, x + b1w + b2w + 8, btnY, b3w, 17,
+			Component.translatable("codex.galacticpurpose.btn.holo_clear"), COL_RED, 0xFF2B1118, mouseX, mouseY,
+			() -> {
+				WormholeHologramRenderer.clear();
+				this.onClose();
+			}, null);
 	}
 
-	private void renderErebusExoplanetsChapter(GuiGraphics g, int x, int y, int w) {
-		drawHeader(g, x, y, "codex.galacticpurpose.ch5.title", 0xFFFACC15);
-		int yy = drawWrappedCompact(g, x, y + 11, w, "codex.galacticpurpose.ch5.intro", 0xFFCBD5E1, 2, 9);
+	private void renderErebusExoplanetsChapter(GuiGraphics g, int x, int y, int w, int flags) {
+		int defeated = MissionProgress.guardianDefeatCount(flags);
+		boolean sanctuaryOpen = MissionProgress.has(flags, MissionProgress.BIT_QUANTUM_CORE)
+			|| MissionProgress.has(flags, MissionProgress.BIT_SANCTUARY_VISITED);
+		drawHeaderWithStatus(g, x, y, w, "codex.galacticpurpose.ch5.title", COL_GOLD,
+			Component.translatable("codex.galacticpurpose.ch5.live_relics", defeated,
+				Component.translatable(sanctuaryOpen ? "codex.galacticpurpose.state.unlocked" : "codex.galacticpurpose.state.locked")).getString(),
+			sanctuaryOpen ? COL_GREEN : COL_CYAN);
 
-		Item[] planetLoot = {ModItems.FUSION_CORE, ModItems.BIO_STABILIZER, ModItems.QUANTUM_CRYSTAL, ModItems.QUANTUM_CORE};
-		Item[] planetSuit = {ModItems.THERMAL_CHESTPLATE, ModItems.PRESSURE_CHESTPLATE, ModItems.THERMAL_CHESTPLATE, Items.GRASS_BLOCK};
-		int[] colors = {0xFFF97316, 0xFF0EA5E9, 0xFFA855F7, 0xFF22C55E};
+		int yy = drawWrappedCompact(g, x, y + 13, w, "codex.galacticpurpose.ch5.intro", COL_TEXT_SECONDARY, 2, 9);
+
+		Item[] planetLoot = {ModItems.FUSION_CORE, ModItems.BIO_STABILIZER, ModItems.SINGULARITY_LENS, ModItems.STELLAR_SINGULARITY_MATRIX};
+		Item[] planetSuit = {ModItems.THERMAL_CHESTPLATE, ModItems.PRESSURE_CHESTPLATE, ModItems.THERMAL_CHESTPLATE, ModBlocks.BOSS_ALTAR.asItem()};
+		int[] colors = {COL_ORANGE, 0xFF0EA5E9, COL_PURPLE, COL_GREEN};
+		boolean[] done = {
+			MissionProgress.has(flags, MissionProgress.BIT_BOSS_IGNIS),
+			MissionProgress.has(flags, MissionProgress.BIT_BOSS_CHARYBDIS),
+			MissionProgress.has(flags, MissionProgress.BIT_BOSS_ORPHEUS),
+			MissionProgress.has(flags, MissionProgress.BIT_BOSS_COLOSSUS)
+		};
 
 		int ry = yy + 4;
 		for (int i = 0; i < 4; i++) {
-			g.fill(x, ry, x + w, ry + 36, 0x88131E33);
-			g.fill(x, ry, x + 3, ry + 36, colors[i]);
+			g.fill(x, ry, x + w, ry + 36, done[i] ? 0x990D241B : COL_BG_CARD);
+			g.renderOutline(x, ry, w, 36, done[i] ? 0x8822C55E : 0x55223654);
+			g.fill(x, ry, x + 3, ry + 36, done[i] ? COL_GREEN : colors[i]);
 			drawIcon(g, x + 6, ry + 9, new ItemStack(planetSuit[i]));
 			drawIcon(g, x + w - 22, ry + 9, new ItemStack(planetLoot[i]));
-			drawClipped(g, x + 26, ry + 3, w - 52, "codex.galacticpurpose.ch5.p" + (i + 1) + ".t", colors[i]);
-			drawWrappedCompact(g, x + 26, ry + 13, w - 52, "codex.galacticpurpose.ch5.p" + (i + 1) + ".d", 0xFFE2E8F0, 2, 9);
+			String pTitle = (done[i] ? "✓ " : "") + Component.translatable("codex.galacticpurpose.ch5.p" + (i + 1) + ".t").getString();
+			g.drawString(this.font, this.font.plainSubstrByWidth(pTitle, w - 54), x + 26, ry + 3, done[i] ? COL_GREEN : colors[i], false);
+			drawWrappedCompact(g, x + 26, ry + 13, w - 54, "codex.galacticpurpose.ch5.p" + (i + 1) + ".d", COL_TEXT_SECONDARY, 2, 9);
 			ry += 39;
 		}
 	}
 
-	private void renderRecipesAndArmorChapter(GuiGraphics g, int x, int y, int w) {
+	private void renderAetherAndBossesChapter(GuiGraphics g, int x, int y, int w) {
+		drawHeader(g, x, y, "codex.galacticpurpose.ch7.title", COL_CYAN);
+		int yy = drawWrappedCompact(g, x, y + 12, w, "codex.galacticpurpose.ch7.intro", COL_TEXT_SECONDARY, 3, 9);
+
+		int r1 = yy + 4;
+		g.fill(x, r1, x + w, r1 + 66, COL_BG_CARD);
+		g.renderOutline(x, r1, w, 66, 0x8838BDF8);
+		g.fill(x, r1, x + 3, r1 + 66, COL_CYAN);
+		drawClipped(g, x + 7, r1 + 4, w - 12, "codex.galacticpurpose.ch7.reactor_title", COL_CYAN);
+		drawWrappedCompact(g, x + 7, r1 + 15, w - 12, "codex.galacticpurpose.ch7.reactor_body", COL_TEXT_SECONDARY, 3, 9);
+		drawIconRow(g, x + 7, r1 + 44,
+			ModBlocks.AETHER_REACTOR_CORE.asItem(), ModBlocks.AETHER_REACTOR_COIL.asItem(),
+			ModBlocks.AETHER_REACTOR_PORT.asItem(), ModItems.AETHERIUM_CRYSTAL,
+			ModItems.CRYO_COOLANT_CANISTER, ModItems.ARK_ENERGY_CELL);
+
+		int r2 = r1 + 71;
+		g.fill(x, r2, x + w, r2 + 78, 0xAA21131B);
+		g.renderOutline(x, r2, w, 78, 0xAAFACC15);
+		g.fill(x, r2, x + 3, r2 + 78, COL_GOLD);
+		drawClipped(g, x + 7, r2 + 4, w - 12, "codex.galacticpurpose.ch7.boss_title", COL_GOLD);
+		drawWrappedCompact(g, x + 7, r2 + 15, w - 12, "codex.galacticpurpose.ch7.boss_body", COL_TEXT_PRIMARY, 4, 9);
+		drawIconRow(g, x + 7, r2 + 55,
+			ModBlocks.BOSS_ALTAR.asItem(), ModItems.IGNIS_THERMAL_BLADE,
+			ModItems.ABYSSAL_HARPOON, ModItems.SINGULARITY_LENS, ModItems.STELLAR_SINGULARITY_MATRIX);
+	}
+
+	private void renderStellarRebirthChapter(GuiGraphics g, int x, int y, int w) {
+		drawHeader(g, x, y, "codex.galacticpurpose.ch8.title", COL_GOLD);
+		int yy = drawWrappedCompact(g, x, y + 12, w, "codex.galacticpurpose.ch8.intro", COL_TEXT_SECONDARY, 3, 9);
+
+		Item[] icons = {
+			ModItems.STELLAR_SINGULARITY_MATRIX,
+			ModItems.SINGULARITY_DESTABILIZER_COIL,
+			ModItems.PROTOSTAR_IGNITION_SEED,
+			ModBlocks.ARK_BIOSPHERE_CORE.asItem()
+		};
+		int[] colors = {COL_GOLD, COL_RED, COL_CYAN, COL_GREEN};
+		int sy = yy + 4;
+		for (int i = 0; i < 4; i++) {
+			g.fill(x, sy, x + w, sy + 34, COL_BG_CARD);
+			g.renderOutline(x, sy, w, 34, 0x55223654);
+			g.fill(x, sy, x + 3, sy + 34, colors[i]);
+			drawIcon(g, x + 6, sy + 8, new ItemStack(icons[i]));
+			drawClipped(g, x + 26, sy + 3, w - 30, "codex.galacticpurpose.ch8.s" + (i + 1) + ".t", colors[i]);
+			drawWrappedCompact(g, x + 26, sy + 13, w - 30, "codex.galacticpurpose.ch8.s" + (i + 1) + ".d", COL_TEXT_SECONDARY, 2, 9);
+			sy += 37;
+		}
+	}
+
+	private void renderRecipesAndArmorChapter(GuiGraphics g, int x, int y, int w, int mouseX, int mouseY) {
 		List<VisualRecipe> list = getRecipes();
-		VisualRecipe rec = list.get(this.selectedRecipe % list.size());
+		this.selectedRecipe = Math.floorMod(this.selectedRecipe, list.size());
+		VisualRecipe rec = list.get(this.selectedRecipe);
 
-		drawHeader(g, x, y, "codex.galacticpurpose.ch6.title", 0xFF38BDF8);
-		g.drawString(this.font,
-			Component.literal((this.selectedRecipe + 1) + "/" + list.size() + " · ")
-				.append(Component.translatable(rec.titleKey())),
-			x, y + 12, 0xFFFACC15, false);
+		// Top Recipe Preview Card (86px tall)
+		g.fill(x, y, x + w, y + 86, COL_BG_CARD);
+		g.renderOutline(x, y, w, 86, 0x8838BDF8);
+		g.fill(x, y, x + 3, y + 86, COL_CYAN);
 
-		// 3x3 Visual Crafting Grid!
-		int gx = x + 8;
-		int gy = y + 25;
+		String recHeader = (this.selectedRecipe + 1) + "/" + list.size() + " · " + Component.translatable(rec.titleKey()).getString();
+		g.drawString(this.font, this.font.plainSubstrByWidth(recHeader, w - 58), x + 8, y + 5, COL_GOLD, true);
+
+		// Compact custom < and > buttons top-right of preview card
+		drawFuiPillButton(g, x + w - 44, y + 3, 18, 13, Component.literal("<"), COL_CYAN, 0xFF102038, mouseX, mouseY, () -> {
+			this.selectedRecipe = (this.selectedRecipe - 1 + list.size()) % list.size();
+			playClickSound();
+		}, null);
+		drawFuiPillButton(g, x + w - 23, y + 3, 18, 13, Component.literal(">"), COL_CYAN, 0xFF102038, mouseX, mouseY, () -> {
+			this.selectedRecipe = (this.selectedRecipe + 1) % list.size();
+			playClickSound();
+		}, null);
+
+		int gx = x + 10;
+		int gy = y + 20;
 		for (int row = 0; row < 3; row++) {
 			for (int col = 0; col < 3; col++) {
 				int sx = gx + col * 20;
 				int sy = gy + row * 20;
-				g.fill(sx, sy, sx + 18, sy + 18, 0xFF1A263C);
-				g.renderOutline(sx, sy, 18, 18, 0xFF3B527A);
+				g.fill(sx, sy, sx + 18, sy + 18, COL_BG_SLOT);
+				g.renderOutline(sx, sy, 18, 18, 0xFF334E73);
 				Item it = rec.grid9()[row * 3 + col];
 				if (it != Items.AIR) {
 					drawIcon(g, sx + 1, sy + 1, new ItemStack(it));
@@ -430,33 +874,105 @@ public class MissionCodexScreen extends Screen {
 			}
 		}
 
-		// Arrow + Output slot
-		g.drawString(this.font, "===>", gx + 70, gy + 25, 0xFFFACC15, true);
-		int outX = gx + 104;
-		int outY = gy + 18;
-		g.fill(outX, outY, outX + 22, outY + 22, 0xFF1E293B);
-		g.renderOutline(outX, outY, 22, 22, 0xFFFACC15);
-		ItemStack resultStack = new ItemStack(rec.result(), rec.resultCount());
-		drawIcon(g, outX + 3, outY + 3, resultStack);
+		g.drawString(this.font, "══▶", gx + 68, gy + 24, COL_GOLD, true);
+		int outX = gx + 100;
+		int outY = gy + 17;
+		g.fill(outX, outY, outX + 24, outY + 24, 0xFF1B273F);
+		g.renderOutline(outX, outY, 24, 24, COL_GOLD);
+		drawIcon(g, outX + 4, outY + 4, new ItemStack(rec.result(), rec.resultCount()));
 		if (rec.resultCount() > 1) {
-			g.drawString(this.font, "x" + rec.resultCount(), outX + 26, outY + 7, 0xFFFFFFFF, true);
+			g.drawString(this.font, "×" + rec.resultCount(), outX + 28, outY + 8, COL_TEXT_PRIMARY, true);
 		}
 
-		// Anti-God-Mode Armor Matrix below the recipe grid
-		int ay = gy + 66;
-		g.fill(x, ay, x + w, ay + 84, 0x88131E33);
-		g.renderOutline(x, ay, w, 84, 0xFF38BDF8);
-		drawClipped(g, x + 5, ay + 4, w - 10, "codex.galacticpurpose.ch6.armor_title", 0xFF38BDF8);
-		drawIcon(g, x + 5, ay + 18, new ItemStack(ModItems.LEAD_CHESTPLATE));
-		drawWrappedCompact(g, x + 25, ay + 17, w - 30, "codex.galacticpurpose.ch6.a1", 0xFFE2E8F0, 2, 9);
-		drawIcon(g, x + 5, ay + 40, new ItemStack(ModItems.THERMAL_CHESTPLATE));
-		drawWrappedCompact(g, x + 25, ay + 39, w - 30, "codex.galacticpurpose.ch6.a2", 0xFFFDBA74, 2, 9);
-		drawIcon(g, x + 5, ay + 62, new ItemStack(ModItems.PRESSURE_CHESTPLATE));
-		drawWrappedCompact(g, x + 25, ay + 61, w - 30, "codex.galacticpurpose.ch6.a3", 0xFF7DD3FC, 2, 9);
+		// Right-side NASA Workbench note badge inside preview card
+		int noteX = outX + 48;
+		int noteW = x + w - noteX - 6;
+		if (noteW >= 72) {
+			g.fill(noteX, gy + 2, noteX + noteW, gy + 56, 0x880B1424);
+			g.renderOutline(noteX, gy + 2, noteW, 56, 0x66FACC15);
+			drawIcon(g, noteX + 4, gy + 6, new ItemStack(ModBlocks.STARSHIP_WORKBENCH));
+			drawWrappedCompact(g, noteX + 24, gy + 5, noteW - 27, "codex.galacticpurpose.workbench_note", 0xFFFDE68A, 5, 9);
+		}
+
+		// Middle Visual Quick-Pick Grid (ALL 30 recipes clickable in 2 crisp rows!)
+		int pickY = y + 90;
+		drawClipped(g, x, pickY, w, "codex.galacticpurpose.recipes_grid_title", COL_CYAN);
+		int gridY = pickY + 10;
+		int cols = Math.max(10, Math.min(15, w / 20));
+		for (int i = 0; i < list.size(); i++) {
+			final int idx = i;
+			int col = i % cols;
+			int row = i / cols;
+			int tx = x + col * 20;
+			int ty = gridY + row * 20;
+			boolean isSel = (i == this.selectedRecipe);
+			boolean isHov = mouseX >= tx && mouseX <= tx + 18 && mouseY >= ty && mouseY <= ty + 18;
+			g.fill(tx, ty, tx + 18, ty + 18, isSel ? 0xFF23385C : (isHov ? 0xFF1A2C4A : COL_BG_SLOT));
+			g.renderOutline(tx, ty, 18, 18, isSel ? COL_GOLD : (isHov ? COL_CYAN : 0xFF243754));
+			drawIconNoLink(g, tx + 1, ty + 1, new ItemStack(list.get(i).result()));
+			this.clickZones.add(new ClickZone(tx, ty, 18, 18, () -> {
+				this.selectedRecipe = idx;
+				playClickSound();
+			}, null));
+		}
+
+		// Bottom Compact 3-Column Situational Suit Guide
+		int ay = gridY + ((list.size() + cols - 1) / cols) * 20 + 4;
+		int suitCardW = (w - 6) / 3;
+		Item[] suits = {ModItems.LEAD_CHESTPLATE, ModItems.THERMAL_CHESTPLATE, ModItems.PRESSURE_CHESTPLATE};
+		String[] suitKeys = {"codex.galacticpurpose.ch6.a1", "codex.galacticpurpose.ch6.a2", "codex.galacticpurpose.ch6.a3"};
+		int[] suitCols = {COL_TEXT_PRIMARY, 0xFFFDBA74, 0xFF7DD3FC};
+		for (int i = 0; i < 3; i++) {
+			int sx = x + i * (suitCardW + 3);
+			g.fill(sx, ay, sx + suitCardW, ay + 36, COL_BG_CARD);
+			g.renderOutline(sx, ay, suitCardW, 36, 0x662A446B);
+			drawIcon(g, sx + 4, ay + 9, new ItemStack(suits[i]));
+			drawWrappedCompact(g, sx + 23, ay + 4, suitCardW - 26, suitKeys[i], suitCols[i], 3, 9);
+		}
+	}
+
+	private void drawCornerBrackets(GuiGraphics g, int x, int y, int w, int h, int color) {
+		int len = 7;
+		// Top-left
+		g.fill(x, y, x + len, y + 1, color);
+		g.fill(x, y, x + 1, y + len, color);
+		// Top-right
+		g.fill(x + w - len, y, x + w, y + 1, color);
+		g.fill(x + w - 1, y, x + w, y + len, color);
+		// Bottom-left
+		g.fill(x, y + h - 1, x + len, y + h, color);
+		g.fill(x, y + h - len, x + 1, y + h, color);
+		// Bottom-right
+		g.fill(x + w - len, y + h - 1, x + w, y + h, color);
+		g.fill(x + w - 1, y + h - len, x + w, y + h, color);
+	}
+
+	private void drawFuiPillButton(
+		GuiGraphics g, int bx, int by, int bw, int bh, Component label,
+		int accentCol, int bgBase, int mouseX, int mouseY, Runnable onClick, Component tip
+	) {
+		boolean hovered = mouseX >= bx && mouseX <= bx + bw && mouseY >= by && mouseY <= by + bh;
+		int fill = hovered ? ((0xFF << 24) | (bgBase & 0x00FFFFFF) + 0x0A121C) : bgBase;
+		g.fill(bx, by, bx + bw, by + bh, hovered ? 0xEE1B3252 : fill);
+		g.renderOutline(bx, by, bw, bh, hovered ? 0xFFFFFFFF : accentCol);
+		String txt = this.font.plainSubstrByWidth(label.getString(), bw - 6);
+		g.drawCenteredString(this.font, txt, bx + bw / 2, by + (bh - 8) / 2, hovered ? 0xFFFFFFFF : accentCol);
+		this.clickZones.add(new ClickZone(bx, by, bw, bh, onClick, tip));
 	}
 
 	private void drawHeader(GuiGraphics g, int x, int y, String key, int color) {
 		g.drawString(this.font, Component.translatable(key), x, y, color, true);
+	}
+
+	private void drawHeaderWithStatus(GuiGraphics g, int x, int y, int w, String titleKey, int titleCol, String statusText, int statusCol) {
+		String titleStr = Component.translatable(titleKey).getString();
+		int sw = this.font.width(statusText) + 8;
+		int maxTitleW = Math.max(60, w - sw - 6);
+		g.drawString(this.font, this.font.plainSubstrByWidth(titleStr, maxTitleW), x, y, titleCol, true);
+		int sx = x + w - sw;
+		g.fill(sx, y - 1, sx + sw, y + 10, 0xAA0F223B);
+		g.renderOutline(sx, y - 1, sw, 11, 0x6638BDF8);
+		g.drawString(this.font, statusText, sx + 4, y + 1, statusCol, false);
 	}
 
 	private void drawClipped(GuiGraphics g, int x, int y, int maxWidth, String key, int color) {
@@ -479,8 +995,9 @@ public class MissionCodexScreen extends Screen {
 	private void drawIconRow(GuiGraphics g, int x, int y, Item... items) {
 		for (int i = 0; i < items.length; i++) {
 			int ix = x + i * 22;
-			g.fill(ix - 1, y - 1, ix + 17, y + 17, 0xAA162238);
-			g.renderOutline(ix - 1, y - 1, 18, 18, 0xFF334155);
+			int recIdx = findRecipeIndex(items[i]);
+			g.fill(ix - 1, y - 1, ix + 17, y + 17, COL_BG_SLOT);
+			g.renderOutline(ix - 1, y - 1, 18, 18, recIdx >= 0 ? 0xFF33557F : COL_BORDER);
 			drawIcon(g, ix, y, new ItemStack(items[i]));
 		}
 	}
@@ -488,7 +1005,21 @@ public class MissionCodexScreen extends Screen {
 	private void drawIcon(GuiGraphics g, int x, int y, ItemStack stack) {
 		g.renderItem(stack, x, y);
 		g.renderItemDecorations(this.font, stack, x, y);
-		this.hoverItems.add(new HoverItem(x, y, stack));
+		this.hoverItems.add(new HoverItem(x, y, 16, stack, findRecipeIndex(stack.getItem())));
+	}
+
+	private void drawIconNoLink(GuiGraphics g, int x, int y, ItemStack stack) {
+		g.renderItem(stack, x, y);
+		g.renderItemDecorations(this.font, stack, x, y);
+		this.hoverItems.add(new HoverItem(x, y, 16, stack, -1));
+	}
+
+	private void drawScaledIcon(GuiGraphics g, int x, int y, ItemStack stack, float scale) {
+		g.pose().pushPose();
+		g.pose().translate(x, y, 0.0f);
+		g.pose().scale(scale, scale, 1.0f);
+		g.renderItem(stack, 0, 0);
+		g.pose().popPose();
 	}
 
 	@Override

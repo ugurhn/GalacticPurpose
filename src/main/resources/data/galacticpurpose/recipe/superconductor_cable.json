@@ -1,0 +1,26 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "FQF",
+    "ARA",
+    "FQF"
+  ],
+  "key": {
+    "F": {
+      "item": "galacticpurpose:flux_cable"
+    },
+    "Q": {
+      "item": "galacticpurpose:quantum_crystal"
+    },
+    "A": {
+      "item": "galacticpurpose:ark_titanium_ingot"
+    },
+    "R": {
+      "item": "minecraft:redstone_block"
+    }
+  },
+  "result": {
+    "id": "galacticpurpose:superconductor_cable",
+    "count": 8
+  }
+}

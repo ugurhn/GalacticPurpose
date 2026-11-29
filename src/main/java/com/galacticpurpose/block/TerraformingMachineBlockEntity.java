@@ -42,7 +42,8 @@ public class TerraformingMachineBlockEntity extends BlockEntity
 		ACTIVE("gui.galacticpurpose.status.active", 0x55FF55),
 		NOT_ON_MARS("gui.galacticpurpose.status.not_on_mars", 0xFFAA00),
 		NO_ENERGY("gui.galacticpurpose.status.no_energy", 0xFF5555),
-		MISSING_PREREQUISITE("gui.galacticpurpose.status.missing_prereq", 0xFF8833);
+		MISSING_PREREQUISITE("gui.galacticpurpose.status.missing_prereq", 0xFF8833),
+		CAPPED("gui.galacticpurpose.status.capped", 0x55FFFF);
 
 		private final String translationKey;
 		private final int colorRgb;
@@ -73,9 +74,10 @@ public class TerraformingMachineBlockEntity extends BlockEntity
 	private static final String TAG_MACHINE_TYPE = "MachineType";
 
 	private TerraformingMachineType machineType;
-	private final NonNullList<ItemStack> items = NonNullList.withSize(1, ItemStack.EMPTY);
+	private final NonNullList<ItemStack> items = NonNullList.withSize(2, ItemStack.EMPTY);
 	private final SimpleEnergyStorage energyStorage;
 	private MachineStatus status = MachineStatus.NOT_ON_MARS;
+	private int catalystTicksRemaining = 0;
 
 	private final ContainerData dataAccess = new ContainerData() {
 		@Override
@@ -88,6 +90,7 @@ public class TerraformingMachineBlockEntity extends BlockEntity
 				case 3 -> Math.round(snap.heatPercent() * 10.0f);
 				case 4 -> Math.round(snap.pressurePercent() * 10.0f);
 				case 5 -> Math.round(snap.oxygenPercent() * 10.0f);
+				case 6 -> catalystTicksRemaining > 0 ? 1 : 0;
 				default -> 0;
 			};
 		}
@@ -99,7 +102,7 @@ public class TerraformingMachineBlockEntity extends BlockEntity
 
 		@Override
 		public int getCount() {
-			return 6;
+			return 7;
 		}
 	};
 
@@ -149,6 +152,9 @@ public class TerraformingMachineBlockEntity extends BlockEntity
 
 			if (!machine.machineType.canOperate(snap)) {
 				machine.status = MachineStatus.MISSING_PREREQUISITE;
+			} else if (isTargetCapped(machine.machineType, snap)) {
+				// Idle cleanly at 0 RF/t once all metrics driven by this machine have reached 100%!
+				machine.status = MachineStatus.CAPPED;
 			} else if (machine.energyStorage.amount < machine.machineType.energyPerTick()) {
 				machine.status = MachineStatus.NO_ENERGY;
 			} else {
@@ -156,10 +162,19 @@ public class TerraformingMachineBlockEntity extends BlockEntity
 				machine.status = MachineStatus.ACTIVE;
 				lit = true;
 
+				if (machine.catalystTicksRemaining <= 0) {
+					machine.tryConsumeCatalyst();
+				}
+				double boost = 1.0;
+				if (machine.catalystTicksRemaining > 0) {
+					machine.catalystTicksRemaining--;
+					boost = 3.0;
+				}
+
 				marsState.addProgress(
-					machine.machineType.heatPerSecond() / 20.0,
-					machine.machineType.pressurePerSecond() / 20.0,
-					machine.machineType.oxygenPerSecond() / 20.0
+					(machine.machineType.heatPerSecond() * boost) / 20.0,
+					(machine.machineType.pressurePerSecond() * boost) / 20.0,
+					(machine.machineType.oxygenPerSecond() * boost) / 20.0
 				);
 				marsState.syncDimensionIfThrottled(serverLevel);
 				machine.setChanged();
@@ -169,6 +184,46 @@ public class TerraformingMachineBlockEntity extends BlockEntity
 		if (state.getValue(TerraformingMachineBlock.LIT) != lit) {
 			level.setBlock(pos, state.setValue(TerraformingMachineBlock.LIT, lit), Block.UPDATE_CLIENTS);
 		}
+	}
+
+	public static boolean isValidCatalyst(TerraformingMachineType type, ItemStack stack) {
+		if (stack.isEmpty()) return false;
+		return switch (type) {
+			case THERMAL_HEATER -> stack.is(net.minecraft.world.item.Items.COAL)
+				|| stack.is(net.minecraft.world.item.Items.CHARCOAL)
+				|| stack.is(net.minecraft.world.item.Items.BLAZE_POWDER)
+				|| stack.is(net.minecraft.world.item.Items.MAGMA_CREAM)
+				|| stack.is(com.galacticpurpose.registry.ModItems.IGNIS_INGOT);
+			case PRESSURE_DRILL -> stack.is(net.minecraft.world.item.Items.ICE)
+				|| stack.is(net.minecraft.world.item.Items.PACKED_ICE)
+				|| stack.is(net.minecraft.world.item.Items.BLUE_ICE)
+				|| stack.is(com.galacticpurpose.registry.ModBlocks.MARS_PERMAFROST.asItem())
+				|| stack.is(com.galacticpurpose.registry.ModBlocks.MARS_BASALT.asItem());
+			case FLORA_OXYGENATOR -> stack.is(net.minecraft.world.item.Items.BONE_MEAL)
+				|| stack.is(net.minecraft.world.item.Items.WHEAT_SEEDS)
+				|| stack.is(com.galacticpurpose.registry.ModItems.MARS_BIO_ESSENCE)
+				|| stack.is(com.galacticpurpose.registry.ModBlocks.MARS_BIO_BLOOM.asItem());
+			case ATMOSPHERE_CONDENSER -> stack.is(com.galacticpurpose.registry.ModItems.CRYO_COOLANT_CANISTER)
+				|| stack.is(com.galacticpurpose.registry.ModItems.MARS_BIO_ESSENCE)
+				|| stack.is(com.galacticpurpose.registry.ModItems.EXOTIC_BIO_FUEL)
+				|| stack.is(net.minecraft.world.item.Items.BLUE_ICE);
+		};
+	}
+
+	private void tryConsumeCatalyst() {
+		ItemStack cat = this.items.get(1);
+		if (isValidCatalyst(this.machineType, cat)) {
+			cat.shrink(1);
+			this.catalystTicksRemaining = 400; // 20 seconds of 3x terraforming output per catalyst item!
+			this.setChanged();
+		}
+	}
+
+	private static boolean isTargetCapped(TerraformingMachineType type, MarsProgressSnapshot snap) {
+		boolean needsHeat = type.heatPerSecond() > 0.0 && snap.heatPoints() < com.galacticpurpose.terraforming.MarsTerraformingCalculator.MAX_POINTS;
+		boolean needsPressure = type.pressurePerSecond() > 0.0 && snap.pressurePoints() < com.galacticpurpose.terraforming.MarsTerraformingCalculator.MAX_POINTS;
+		boolean needsOxygen = type.oxygenPerSecond() > 0.0 && snap.oxygenPoints() < com.galacticpurpose.terraforming.MarsTerraformingCalculator.MAX_POINTS;
+		return !needsHeat && !needsPressure && !needsOxygen;
 	}
 
 	private void pullBatterySlotEnergy() {
@@ -199,6 +254,7 @@ public class TerraformingMachineBlockEntity extends BlockEntity
 		super.saveAdditional(tag, registries);
 		tag.putLong(TAG_ENERGY, this.energyStorage.amount);
 		tag.putString(TAG_MACHINE_TYPE, this.machineType.id());
+		tag.putInt("CatalystTicks", this.catalystTicksRemaining);
 		ContainerHelper.saveAllItems(tag, this.items, registries);
 	}
 
@@ -209,6 +265,8 @@ public class TerraformingMachineBlockEntity extends BlockEntity
 			this.machineType = TerraformingMachineType.byId(tag.getString(TAG_MACHINE_TYPE));
 		}
 		this.energyStorage.amount = Math.max(0L, Math.min(this.energyStorage.capacity, tag.getLong(TAG_ENERGY)));
+		this.catalystTicksRemaining = Math.max(0, tag.getInt("CatalystTicks"));
+		this.items.clear();
 		ContainerHelper.loadAllItems(tag, this.items, registries);
 	}
 
@@ -241,12 +299,12 @@ public class TerraformingMachineBlockEntity extends BlockEntity
 
 	@Override
 	public boolean isEmpty() {
-		return this.items.get(0).isEmpty();
+		return this.items.get(0).isEmpty() && this.items.get(1).isEmpty();
 	}
 
 	@Override
 	public ItemStack getItem(int slot) {
-		return slot == 0 ? this.items.get(0) : ItemStack.EMPTY;
+		return (slot >= 0 && slot < this.items.size()) ? this.items.get(slot) : ItemStack.EMPTY;
 	}
 
 	@Override
@@ -265,10 +323,10 @@ public class TerraformingMachineBlockEntity extends BlockEntity
 
 	@Override
 	public void setItem(int slot, ItemStack stack) {
-		if (slot != 0) {
+		if (slot < 0 || slot >= this.items.size()) {
 			return;
 		}
-		this.items.set(0, stack);
+		this.items.set(slot, stack);
 		if (stack.getCount() > this.getMaxStackSize()) {
 			stack.setCount(this.getMaxStackSize());
 		}

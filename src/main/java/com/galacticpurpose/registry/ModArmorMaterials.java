@@ -20,13 +20,13 @@ import java.util.function.Supplier;
  */
 public final class ModArmorMaterials {
 	public static final Holder<ArmorMaterial> LEAD_SUIT = registerSuit(
-		"lead_suit", 1, 2, 3, 1, 9, 0.0f, 0.1f, () -> Ingredient.of(ModItems.LEAD_INGOT)
+		"lead_suit", 2, 3, 4, 2, 10, 0.5f, 0.1f, () -> Ingredient.of(ModItems.LEAD_INGOT)
 	);
 	public static final Holder<ArmorMaterial> THERMAL_SUIT = registerSuit(
-		"thermal_suit", 2, 3, 4, 2, 12, 0.5f, 0.0f, () -> Ingredient.of(Items.GOLD_INGOT)
+		"thermal_suit", 2, 4, 5, 2, 12, 1.0f, 0.05f, () -> Ingredient.of(ModItems.IGNIS_INGOT)
 	);
 	public static final Holder<ArmorMaterial> PRESSURE_SUIT = registerSuit(
-		"pressure_suit", 2, 3, 4, 2, 10, 0.5f, 0.05f, () -> Ingredient.of(Items.COPPER_INGOT)
+		"pressure_suit", 2, 4, 5, 2, 12, 1.0f, 0.10f, () -> Ingredient.of(ModItems.ABYSSAL_SCALE)
 	);
 
 	private ModArmorMaterials() {

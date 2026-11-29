@@ -1,0 +1,16 @@
+{
+  "parent": "galacticpurpose:pelagia_9",
+  "criteria": {
+    "killed_charybdis": {
+      "conditions": { "entity": { "type": "galacticpurpose:charybdis_leviathan" } },
+      "trigger": "minecraft:player_killed_entity"
+    }
+  },
+  "display": {
+    "description": { "translate": "advancement.galacticpurpose.boss_charybdis.desc" },
+    "frame": "challenge",
+    "icon": { "count": 1, "id": "galacticpurpose:bio_stabilizer" },
+    "title": { "translate": "advancement.galacticpurpose.boss_charybdis.title" }
+  },
+  "requirements": [["killed_charybdis"]]
+}

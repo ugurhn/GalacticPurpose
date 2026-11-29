@@ -1,0 +1,15 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    " T ",
+    "TBT",
+    " I "
+  ],
+  "key": {
+    "T": { "item": "galacticpurpose:thermium_crystal" },
+    "B": { "item": "galacticpurpose:bio_chitin" },
+    "I": { "item": "galacticpurpose:ignis_ingot" }
+  },
+  "result": { "count": 2, "id": "galacticpurpose:starship_fuel_cell" }
+}

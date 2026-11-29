@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/outer_stairs",
+  "textures": {
+    "bottom": "galacticpurpose:block/cryo_bricks",
+    "top": "galacticpurpose:block/cryo_bricks",
+    "side": "galacticpurpose:block/cryo_bricks"
+  }
+}

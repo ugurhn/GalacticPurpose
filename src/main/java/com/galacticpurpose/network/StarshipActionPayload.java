@@ -14,6 +14,11 @@ public record StarshipActionPayload(int actionId) implements CustomPacketPayload
 	public static final int ACTION_OPEN_CARGO = 1;
 	public static final int ACTION_TOGGLE_FREE_FLIGHT = 2;
 	public static final int ACTION_ENGAGE_AUTO_LAND_OR_ENTER = 3;
+	public static final int ACTION_TOGGLE_VECTOR_MODE = 4;
+	public static final int ACTION_TOGGLE_LANDING_GEAR = 5;
+	public static final int ACTION_CUT_THROTTLE = 6;
+	public static final int ACTION_TOGGLE_HOVER_MODE = 7;
+	public static final int ACTION_ENGAGE_MANUAL_AUTO_LAND = 8;
 
 	public static final Type<StarshipActionPayload> TYPE =
 		new Type<>(GalacticPurpose.id("starship_action"));

@@ -5,11 +5,6 @@
       "rolls": 1,
       "entries": [{ "type": "minecraft:item", "name": "galacticpurpose:quantum_crystal" }],
       "conditions": [{ "condition": "minecraft:survives_explosion" }]
-    },
-    {
-      "rolls": 1,
-      "entries": [{ "type": "minecraft:item", "name": "galacticpurpose:expedition_log_3" }],
-      "conditions": [{ "condition": "minecraft:survives_explosion" }]
     }
   ]
 }

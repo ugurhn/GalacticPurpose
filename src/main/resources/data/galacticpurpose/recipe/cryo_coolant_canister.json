@@ -1,0 +1,26 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    " C ",
+    "LBL",
+    "LPL"
+  ],
+  "key": {
+    "C": {
+      "item": "minecraft:copper_ingot"
+    },
+    "L": {
+      "item": "galacticpurpose:lead_ingot"
+    },
+    "B": {
+      "item": "minecraft:blue_ice"
+    },
+    "P": {
+      "item": "minecraft:packed_ice"
+    }
+  },
+  "result": {
+    "id": "galacticpurpose:cryo_coolant_canister",
+    "count": 2
+  }
+}

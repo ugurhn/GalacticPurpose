@@ -1,9 +1,15 @@
 package com.galacticpurpose.gametest;
 
+import com.galacticpurpose.GalacticPurpose;
+import com.galacticpurpose.block.AetherReactorCoreBlock;
+import com.galacticpurpose.block.AetherReactorCoreBlockEntity;
 import com.galacticpurpose.block.BioDistillerBlock;
 import com.galacticpurpose.block.BioDistillerBlockEntity;
 import com.galacticpurpose.block.DeepSpaceTelescopeBlockEntity;
+import com.galacticpurpose.block.NutriSynthesizerBlock;
+import com.galacticpurpose.block.NutriSynthesizerBlockEntity;
 import com.galacticpurpose.block.SolarFluxGeneratorBlockEntity;
+import com.galacticpurpose.block.SuitChargerBlockEntity;
 import com.galacticpurpose.block.TerraformingMachineBlock;
 import com.galacticpurpose.block.TerraformingMachineBlockEntity;
 import com.galacticpurpose.block.WormholeCoreBlock;
@@ -17,8 +23,10 @@ import com.galacticpurpose.codex.MissionCodexGrantState;
 import com.galacticpurpose.command.GalacticPurposeCommands;
 import com.galacticpurpose.compat.SpaceCompatManager;
 import com.galacticpurpose.config.ModConfig;
+import com.galacticpurpose.entity.BossProgressionRules;
 import com.galacticpurpose.entity.InterstellarShipEntity;
 import com.galacticpurpose.entity.SingularityCollapseEntity;
+import com.galacticpurpose.entity.TieredBossEntity;
 import com.galacticpurpose.exoplanet.ExoplanetGravityCalculator;
 import com.galacticpurpose.exoplanet.ExoplanetHazardCalculator;
 import com.galacticpurpose.exoplanet.ExoplanetLandmarkBuilder;
@@ -29,12 +37,18 @@ import com.galacticpurpose.wormhole.WormholeLinkCalculator;
 import com.galacticpurpose.wormhole.WormholeLinkRegistry;
 import com.galacticpurpose.exoplanet.ExoplanetHazardSnapshot;
 import com.galacticpurpose.exoplanet.ExoplanetHazardTicker;
+import com.galacticpurpose.food.ExoNutritionRules;
+import com.galacticpurpose.food.ExoNutritionTicker;
+import com.galacticpurpose.item.ArkEnergyCellItem;
 import com.galacticpurpose.item.LeadArmorItem;
 import com.galacticpurpose.item.LeadEnergyCellItem;
 import com.galacticpurpose.item.PressureArmorItem;
 import com.galacticpurpose.item.StructureAssemblerItem;
+import com.galacticpurpose.item.SuitEnergyHelper;
 import com.galacticpurpose.item.ThermalArmorItem;
+import com.galacticpurpose.reactor.AetherReactorValidator;
 import com.galacticpurpose.registry.ModBlocks;
+import com.galacticpurpose.registry.ModEntities;
 import com.galacticpurpose.registry.ModItems;
 import com.galacticpurpose.terraforming.MarsProgressSnapshot;
 import com.galacticpurpose.terraforming.MarsTerraformingCalculator;
@@ -46,6 +60,7 @@ import com.galacticpurpose.wormhole.ExoplanetRoute;
 import com.galacticpurpose.wormhole.WormholeAssemblerCalculator;
 import com.galacticpurpose.wormhole.WormholeMultiblockValidator;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.CropBlock;
 import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import com.galacticpurpose.wormhole.WormholeState;
@@ -73,6 +88,7 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import team.reborn.energy.api.EnergyStorage;
+import team.reborn.energy.api.base.SimpleEnergyItem;
 
 /**
  * In-engine Minecraft 1.21.1 server GameTests verifying machines, world terraforming, bunkers, armor, and sky checks.
@@ -284,7 +300,7 @@ public class GalacticPurposeGameTests implements FabricGameTest {
 				tx.commit();
 			}
 
-			helper.useBlock(blockedPos, mockPlayer);
+			blockedBe.tryStartScan(mockPlayer);
 			helper.assertFalse(blockedBe.isScanning(), "Blocked telescope sky should prevent scan start");
 
 			helper.assertTrue(
@@ -292,18 +308,19 @@ public class GalacticPurposeGameTests implements FabricGameTest {
 				"Open telescope position should see sky (canSeeSkyAbove="
 					+ level.canSeeSky(helper.absolutePos(openPos).above()) + ")"
 			);
-			helper.useBlock(openPos, mockPlayer);
+			openBe.handleMenuButton(mockPlayer, 0); // Select Hephaestus-IV on Star Chart UI
+			openBe.handleMenuButton(mockPlayer, 3); // Start scan button
 			helper.assertTrue(openBe.isScanning(), "Expected telescope scan to start under open Mars sky");
 
 			helper.runAfterDelay(85, () -> {
 				helper.assertTrue(
-					openBe.readyReward() == ExoplanetRoute.HEPHAESTUS_IV,
-					"Expected Hephaestus-IV scan discovery"
+					openBe.getItem(2).is(ModItems.forCoordinateCard(ExoplanetRoute.HEPHAESTUS_IV)),
+					"Expected Hephaestus-IV Coordinate Card in Telescope output slot"
 				);
-				helper.useBlock(openPos, mockPlayer);
+				openBe.handleInteract(mockPlayer);
 				helper.assertTrue(
 					mockPlayer.getInventory().countItem(ModItems.forCoordinateCard(ExoplanetRoute.HEPHAESTUS_IV)) == 1,
-					"Expected player to receive Coordinate Card after interacting"
+					"Expected player to receive Coordinate Card after collecting"
 				);
 				ModConfig.get().setMarsTerraformingTestMode(false);
 				helper.succeed();
@@ -458,20 +475,20 @@ public class GalacticPurposeGameTests implements FabricGameTest {
 
 		ExoplanetGravityCalculator.GravityReading zenith =
 			ExoplanetGravityCalculator.evaluate(ExoplanetRoute.HEPHAESTUS_IV, 6000L);
-		ExoplanetGravityCalculator.GravityReading nadir =
-			ExoplanetGravityCalculator.evaluate(ExoplanetRoute.HEPHAESTUS_IV, 18000L);
+		ExoplanetGravityCalculator.GravityReading horizon =
+			ExoplanetGravityCalculator.evaluate(ExoplanetRoute.HEPHAESTUS_IV, 0L);
 		ExoplanetGravityCalculator.GravityReading nyx =
 			ExoplanetGravityCalculator.evaluate(ExoplanetRoute.NYX_0, 6000L);
 
 		ExoplanetHazardTicker.applyExoplanetGravity(mockPlayer, zenith.effectiveG());
 		double zenithGravity = mockPlayer.getAttributeValue(Attributes.GRAVITY);
 
-		ExoplanetHazardTicker.applyExoplanetGravity(mockPlayer, nadir.effectiveG());
-		double nadirGravity = mockPlayer.getAttributeValue(Attributes.GRAVITY);
+		ExoplanetHazardTicker.applyExoplanetGravity(mockPlayer, horizon.effectiveG());
+		double horizonGravity = mockPlayer.getAttributeValue(Attributes.GRAVITY);
 
 		helper.assertTrue(
-			nadirGravity > zenithGravity && zenithGravity > baseGravity,
-			"Expected Hephaestus nadir gravity > zenith gravity > Overworld 1.0g"
+			horizonGravity > zenithGravity && zenithGravity > baseGravity,
+			"Expected Hephaestus horizon quadrature gravity > zenith tidal-bulge gravity > Overworld 1.0g"
 		);
 
 		ExoplanetHazardTicker.applyExoplanetGravity(mockPlayer, nyx.effectiveG());
@@ -649,12 +666,23 @@ public class GalacticPurposeGameTests implements FabricGameTest {
 		ServerLevel level = helper.getLevel();
 		level.getServer().overworld().setDayTime(6000L); // noon sunny sky
 
-		BlockPos genPos = new BlockPos(2, 2, 2);
-		BlockPos distPos = new BlockPos(3, 2, 2);
-		helper.setBlock(genPos.below(), Blocks.STONE);
+		// SolarFluxGenerator pushes out bottom/sides (NEVER top solar glass!); BioDistiller accepts power via TOP port!
+		BlockPos genPos = new BlockPos(2, 3, 2);
+		BlockPos distPos = new BlockPos(2, 2, 2);
 		helper.setBlock(distPos.below(), Blocks.STONE);
-		helper.setBlock(genPos, ModBlocks.SOLAR_FLUX_GENERATOR);
 		helper.setBlock(distPos, ModBlocks.BIO_DISTILLER);
+		helper.setBlock(genPos, ModBlocks.SOLAR_FLUX_GENERATOR);
+
+		// Verify directional power ports: Solar top = null, BioDistiller side = null, BioDistiller top != null!
+		helper.assertTrue(
+			EnergyStorage.SIDED.find(level, helper.absolutePos(genPos), Direction.UP) == null,
+			"Solar Flux Generator must NOT connect cables to top photovoltaic glass"
+		);
+		helper.assertTrue(
+			EnergyStorage.SIDED.find(level, helper.absolutePos(distPos), Direction.NORTH) == null
+				&& EnergyStorage.SIDED.find(level, helper.absolutePos(distPos), Direction.UP) != null,
+			"Bio-Distiller must accept power via TOP cable socket only"
+		);
 
 		// Verify universal ItemStorage.SIDED pipe lookup on Bio-Distiller
 		helper.assertTrue(
@@ -862,28 +890,28 @@ public class GalacticPurposeGameTests implements FabricGameTest {
 			overworld.dimension().location(), spawn
 		);
 		helper.assertTrue(glideShip.pitchDeg() < 0.0f, "Glide approach must spawn nose-down (-18 deg), got " + glideShip.pitchDeg());
-		helper.assertTrue(Math.abs(glideShip.getZ() - (spawn.getZ() + 78.5)) < 1.0,
-			"Glide approach must spawn ~78 blocks upwind of target LZ at +46m height");
-		helper.assertTrue(Math.abs(glideShip.getY() - (spawn.getY() + 46.0)) < 1.0,
-			"Glide approach must spawn at landingY + 46m for natural smooth approach");
+		helper.assertTrue(Math.abs(glideShip.getZ() - (spawn.getZ() + 148.5)) < 1.0,
+			"Glide approach must spawn ~148 blocks upwind of target LZ at +118m sky altitude");
+		helper.assertTrue(Math.abs(glideShip.getY() - (spawn.getY() + 118.0)) < 1.0,
+			"Glide approach must spawn at landingY + 118m for dramatic atmospheric descent");
 		glideShip.discard();
 
-		// 3. Verify 90s deep-space transit Arrival Lock (cannot engage re-entry while elapsedTicks < CRUISE_DURATION_TICKS)
+		// 3. Verify 30s deep-space transit Arrival Lock (cannot engage re-entry while elapsedTicks < CRUISE_DURATION_TICKS)
 		var state = com.galacticpurpose.ship.OrbitalTransitState.get(server);
 		java.util.UUID fakeId = java.util.UUID.randomUUID();
 		var session = state.createSession(
 			fakeId, false, ExoplanetRoute.HEPHAESTUS_IV,
 			overworld.dimension().location(), spawn, 2000, 250_000L, new net.minecraft.nbt.CompoundTag()
 		);
-		session.elapsedTicks = 600; // only 30s into 90s transit!
+		session.elapsedTicks = 200; // only 10s into 30s transit!
 		helper.assertFalse(
 			OrbitalTransitManager.canEngageSession(session),
-			"Mid-cruise session (< 1800 ticks) must reject early auto-descent activation"
+			"Mid-cruise session (< 600 ticks) must reject early auto-descent activation"
 		);
 		session.elapsedTicks = com.galacticpurpose.ship.StarshipFlightPhysics.CRUISE_DURATION_TICKS;
 		helper.assertTrue(
 			OrbitalTransitManager.canEngageSession(session),
-			"Session at arrival (>= 1800 ticks) must unlock auto-descent engagement"
+			"Session at arrival (>= 600 ticks) must unlock auto-descent engagement"
 		);
 		state.removeSession(fakeId);
 		helper.succeed();
@@ -948,15 +976,16 @@ public class GalacticPurposeGameTests implements FabricGameTest {
 				"Expected progressive fuel burn & visible airplane wing bank angle during curved turn, fuel="
 					+ ship.fuelUnits() + " roll=" + ship.rollDeg()
 			);
-			helper.runAfterDelay(210, () -> {
+			helper.succeedWhen(() -> {
 				double finalDist = Math.hypot(ship.getX() - (dest.getX() + 0.5), ship.getZ() - (dest.getZ() + 0.5));
 				helper.assertTrue(
 					finalDist <= 2.5 && ship.shipMode() == InterstellarShipEntity.MODE_PARKED && ship.fuelUnits() == 300 - expectedCost,
 					"Expected curved-turn ferry ship to reach LZ parked with exact final fuel, dist=" + finalDist
 						+ " mode=" + ship.shipMode() + " fuel=" + ship.fuelUnits()
+						+ " sub=" + ship.relocateSubPhase() + " ticks=" + ship.relocateTicks()
+						+ " pos=" + ship.blockPosition() + " yaw=" + ship.getYRot()
 				);
 				ship.discard();
-				helper.succeed();
 			});
 		});
 	}
@@ -1138,6 +1167,1147 @@ public class GalacticPurposeGameTests implements FabricGameTest {
 				+ Math.round(snap.terraformingIndex()) + " O2=" + snap.oxygenPercent());
 			helper.succeed();
 		});
+	}
+
+	@GameTest(template = EMPTY_STRUCTURE, batch = "powered_suits", timeoutTicks = 60)
+	public void poweredSuitsDrainChestplateAndInventoryCellsAndChargeViaPad(GameTestHelper helper) {
+		ServerLevel level = helper.getLevel();
+		Player mockPlayer = helper.makeMockPlayer(GameType.SURVIVAL);
+		ItemStack chest = new ItemStack(ModItems.THERMAL_CHESTPLATE);
+		mockPlayer.setItemSlot(EquipmentSlot.HEAD, new ItemStack(ModItems.THERMAL_HELMET));
+		mockPlayer.setItemSlot(EquipmentSlot.CHEST, chest);
+		mockPlayer.setItemSlot(EquipmentSlot.LEGS, new ItemStack(ModItems.THERMAL_LEGGINGS));
+		mockPlayer.setItemSlot(EquipmentSlot.FEET, new ItemStack(ModItems.THERMAL_BOOTS));
+
+		// Empty suit fails active RF shield consumption
+		helper.assertFalse(
+			SuitEnergyHelper.tryConsumeShieldEnergy(mockPlayer, SuitEnergyHelper.HazardMode.OVERWORLD_TERMINAL, 20),
+			"Uncharged chestplate must not provide active RF shield"
+		);
+
+		// Charge chestplate and verify 1,000 RF (50 RF/t * 20) deduction
+		SimpleEnergyItem.setStoredEnergyUnchecked(chest, 10_000L);
+		helper.assertTrue(
+			SuitEnergyHelper.tryConsumeShieldEnergy(mockPlayer, SuitEnergyHelper.HazardMode.OVERWORLD_TERMINAL, 20),
+			"Charged chestplate should sustain active shield"
+		);
+		helper.assertTrue(
+			SuitEnergyHelper.getChestplateEnergy(mockPlayer) == 9_000L,
+			"Expected 9,000 RF remaining on chestplate after 20t TERMINAL check"
+		);
+
+		// Drop chestplate below threshold and add charged LeadEnergyCell to inventory
+		SimpleEnergyItem.setStoredEnergyUnchecked(chest, 200L);
+		ItemStack cell = new ItemStack(ModItems.LEAD_ENERGY_CELL);
+		((LeadEnergyCellItem) ModItems.LEAD_ENERGY_CELL).setStoredEnergy(cell, 25_000L);
+		mockPlayer.getInventory().add(cell);
+		helper.assertTrue(
+			SuitEnergyHelper.tryConsumeShieldEnergy(mockPlayer, SuitEnergyHelper.HazardMode.OVERWORLD_TERMINAL, 20),
+			"Suit should automatically pull backup power from inventory Lead Energy Cell"
+		);
+		helper.assertTrue(
+			((LeadEnergyCellItem) ModItems.LEAD_ENERGY_CELL).getStoredEnergy(cell) < 25_000L,
+			"Inventory Lead Energy Cell must discharge when topping up suit"
+		);
+
+		// Verify SuitChargerBlockEntity EnergyStorage.SIDED insertion
+		BlockPos chargerRel = new BlockPos(2, 2, 2);
+		helper.setBlock(chargerRel, ModBlocks.SUIT_CHARGER);
+		EnergyStorage chargerSided = EnergyStorage.SIDED.find(level, helper.absolutePos(chargerRel), Direction.NORTH);
+		helper.assertTrue(chargerSided != null && chargerSided.supportsInsertion(),
+			"SuitCharger must expose EnergyStorage.SIDED insertion");
+		try (Transaction tx = Transaction.openOuter()) {
+			long inserted = chargerSided.insert(8_000L, tx);
+			tx.commit();
+			helper.assertTrue(inserted == 8_000L, "Expected 8,000 RF accepted into SuitCharger");
+		}
+		helper.assertTrue(
+			level.getBlockEntity(helper.absolutePos(chargerRel)) instanceof SuitChargerBlockEntity chargerBe
+				&& chargerBe.energyStorage().getAmount() == 8_000L,
+			"SuitChargerBlockEntity buffer must hold 8,000 RF"
+		);
+		helper.succeed();
+	}
+
+	@GameTest(template = EMPTY_STRUCTURE, batch = "nutri_synthesizer", timeoutTicks = 120)
+	public void nutriSynthesizerCraftsMarsStewOrderIndependently(GameTestHelper helper) {
+		ServerLevel level = helper.getLevel();
+		BlockPos pos = new BlockPos(2, 2, 2);
+		helper.setBlock(pos, ModBlocks.NUTRI_SYNTHESIZER);
+
+		NutriSynthesizerBlockEntity synth =
+			(NutriSynthesizerBlockEntity) level.getBlockEntity(helper.absolutePos(pos));
+		helper.assertTrue(synth != null, "NutriSynthesizerBlockEntity must exist");
+		synth.setItem(0, new ItemStack(ModItems.CREATIVE_ENERGY_CELL));
+		// Reverse ingredient order intentionally to verify order-independent matching
+		synth.setItem(1, new ItemStack(Items.POTATO, 2));
+		synth.setItem(2, new ItemStack(ModItems.MARS_BIO_ESSENCE, 2));
+
+		helper.assertTrue(
+			ExoNutritionRules.NutriRecipe.findMatch(
+				new ItemStack(ModItems.GOLDEN_SANCTUARY_NECTAR),
+				new ItemStack(ModItems.ROASTED_EMBER_CAP)
+			) == ExoNutritionRules.NutriRecipe.ARK_FEAST,
+			"Gourmet Ark Feast synthesis recipe must resolve cleanly"
+		);
+
+		helper.runAfterDelay(NutriSynthesizerBlockEntity.PROCESS_TICKS + 6, () -> {
+			ItemStack output = synth.getItem(3);
+			helper.assertTrue(output.is(ModItems.HYDROPONIC_MARS_STEW) && output.getCount() >= 2,
+				"Expected at least 2x Hydroponic Mars Stew crafted, got " + output);
+			helper.assertBlockProperty(pos, NutriSynthesizerBlock.LIT, true);
+			helper.succeed();
+		});
+	}
+
+	@GameTest(template = EMPTY_STRUCTURE, batch = "exo_nutrition", skyAccess = true, timeoutTicks = 80)
+	public void exoNutritionBlocksOpenSkyTerminalCropsWhileAllowingGreenhouse(GameTestHelper helper) {
+		ServerLevel level = helper.getLevel();
+		long originalDayTime = level.getDayTime();
+		// Day 35+ (CRITICAL) already blocks exposed crops & saplings unless sheltered under glass or solid roof
+		level.setDayTime(36L * 24000L + 6000L);
+		try {
+			BlockPos exposedFarmland = new BlockPos(1, 2, 1);
+			BlockPos exposedCrop = exposedFarmland.above();
+			helper.setBlock(exposedFarmland, Blocks.FARMLAND);
+			helper.setBlock(exposedCrop, Blocks.WHEAT);
+
+			BlockPos shelteredFarmland = new BlockPos(5, 2, 5);
+			BlockPos shelteredCrop = shelteredFarmland.above();
+			helper.setBlock(shelteredFarmland, Blocks.FARMLAND);
+			helper.setBlock(shelteredCrop, Blocks.WHEAT);
+			// Pure transparent glass roof (without stone on top) must qualify as a greenhouse
+			helper.setBlock(shelteredCrop.above(2), Blocks.GLASS);
+
+			BlockPos exposedAbs = helper.absolutePos(exposedCrop);
+			BlockPos shelteredAbs = helper.absolutePos(shelteredCrop);
+
+			helper.assertTrue(
+				ExoNutritionTicker.shouldBlockCropGrowth(level, exposedAbs),
+				"Exposed crop in CRITICAL day must be blocked"
+			);
+			helper.assertFalse(
+				ExoNutritionTicker.shouldBlockCropGrowth(level, shelteredAbs),
+				"Enclosed greenhouse crop under glass roof must be allowed"
+			);
+
+			CropBlock wheat = (CropBlock) Blocks.WHEAT;
+			helper.assertFalse(
+				wheat.isValidBonemealTarget(level, exposedAbs, level.getBlockState(exposedAbs)),
+				"Open-sky crop must reject bonemeal during TERMINAL"
+			);
+			helper.assertTrue(
+				wheat.isValidBonemealTarget(level, shelteredAbs, level.getBlockState(shelteredAbs)),
+				"Greenhouse crop must accept bonemeal even during TERMINAL"
+			);
+			helper.succeed();
+		} finally {
+			level.setDayTime(originalDayTime);
+		}
+	}
+
+	@GameTest(template = EMPTY_STRUCTURE, batch = "aether_reactor", timeoutTicks = 80)
+	public void aetherReactorMultiblockGeneratesHighOutputAndPushesViaPorts(GameTestHelper helper) {
+		ServerLevel level = helper.getLevel();
+		BlockPos coreRel = new BlockPos(4, 4, 4);
+		BlockPos coreAbs = helper.absolutePos(coreRel);
+		AetherReactorValidator.buildStructure(level, coreAbs);
+		helper.assertTrue(
+			AetherReactorValidator.validate(level, coreAbs).valid(),
+			"Built 7x7x7 Ultimate Aether Reactor must validate"
+		);
+
+		// Breaking an inner coil pylon must fail validation cleanly
+		helper.setBlock(coreRel.offset(2, 2, 0), Blocks.AIR);
+		AetherReactorValidator.ValidationResult broken = AetherReactorValidator.validate(level, coreAbs);
+		helper.assertFalse(broken.valid(), "Missing reactor coil must invalidate structure");
+		helper.setBlock(coreRel.offset(2, 2, 0), ModBlocks.AETHER_REACTOR_COIL);
+		helper.assertTrue(AetherReactorValidator.validate(level, coreAbs).valid(), "Repaired reactor must re-validate");
+
+		// Place SuitCharger next to east AETHER_REACTOR_PORT (coreRel.offset(3, 0, 0) -> neighbor at (4, 0, 0))
+		BlockPos consumerRel = coreRel.offset(4, 0, 0);
+		helper.setBlock(consumerRel, ModBlocks.SUIT_CHARGER);
+
+		AetherReactorCoreBlockEntity core = (AetherReactorCoreBlockEntity) level.getBlockEntity(coreAbs);
+		helper.assertTrue(core != null, "AetherReactorCoreBlockEntity must exist");
+		core.setItem(0, new ItemStack(ModItems.AETHERIUM_CRYSTAL, 2));
+		core.setItem(1, new ItemStack(Items.BLUE_ICE, 2));
+		ItemStack arkCell = new ItemStack(ModItems.ARK_ENERGY_CELL);
+		core.setItem(2, arkCell);
+
+		helper.runAfterDelay(30, () -> {
+			SuitChargerBlockEntity consumer = (SuitChargerBlockEntity) level.getBlockEntity(helper.absolutePos(consumerRel));
+			helper.assertTrue(core.isMultiblockValid(), "Reactor must remain valid after periodic check");
+			helper.assertTrue(core.lastOutputPerTick() >= AetherReactorValidator.BOOSTED_OUTPUT_RF_PER_TICK,
+				"Blue-Ice cooled Aether Reactor must output >= 35,000 RF/t, got " + core.lastOutputPerTick());
+			helper.assertBlockProperty(coreRel, AetherReactorCoreBlock.LIT, true);
+			helper.assertTrue(consumer != null && consumer.energyStorage().getAmount() > 25_000L,
+				"Port must auto-push reactor RF into adjacent consumer, got "
+					+ (consumer != null ? consumer.energyStorage().getAmount() : -1));
+			helper.assertTrue(((ArkEnergyCellItem) ModItems.ARK_ENERGY_CELL).getStoredEnergy(core.getItem(2)) > 0L,
+				"Ark Energy Cell inside Reactor charge slot must charge");
+			helper.succeed();
+		});
+	}
+
+	@GameTest(template = EMPTY_STRUCTURE, batch = "planet_worldgen", timeoutTicks = 240)
+	public void overhauledPlanetsGenerateChunksCavesAndExclusiveSanctuaryEcology(GameTestHelper helper) {
+		MinecraftServer server = helper.getLevel().getServer();
+		for (ExoplanetRoute route : ExoplanetRoute.values()) {
+			ServerLevel dim = server.getLevel(ResourceKey.create(Registries.DIMENSION, route.dimensionId()));
+			helper.assertTrue(dim != null, "Missing dimension for " + route.id());
+			// Force-generate 3x3 chunks per planet to trigger real FeatureSorter decoration across biomes
+			for (int cx = -1; cx <= 1; cx++) {
+				for (int cz = -1; cz <= 1; cz++) {
+					var chunk = dim.getChunk(cx, cz);
+					helper.assertTrue(chunk != null, "Chunk (" + cx + "," + cz + ") failed to generate on " + route.id());
+				}
+			}
+
+			if (route == ExoplanetRoute.SANCTUARY) {
+				var biomeHolder = dim.getBiome(new BlockPos(8, 70, 8));
+				String biomeKey = biomeHolder.unwrapKey().map(k -> k.location().toString()).orElse("");
+				helper.assertTrue(
+					biomeKey.startsWith(GalacticPurpose.MOD_ID + ":sanctuary_"),
+					"Sanctuary surface biome must be custom galacticpurpose:sanctuary_*, got " + biomeKey
+				);
+			}
+		}
+
+		// Verify AetherwoodSapling accepts SANCTUARY_LOAM
+		BlockPos loamRel = new BlockPos(2, 2, 2);
+		helper.setBlock(loamRel, ModBlocks.SANCTUARY_LOAM);
+		helper.setBlock(loamRel.above(), ModBlocks.AETHERWOOD_SAPLING);
+		helper.assertTrue(
+			helper.getBlockState(loamRel.above()).canSurvive(helper.getLevel(), helper.absolutePos(loamRel.above())),
+			"Aetherwood sapling must root naturally on Sanctuary Loam"
+		);
+		helper.succeed();
+	}
+
+	@GameTest(template = EMPTY_STRUCTURE, batch = "exo_mobs_bosses", timeoutTicks = 80)
+	public void exoMobsInstantiateCleanlyAndBossAltarSummonsTieredGuardians(GameTestHelper helper) {
+		ServerLevel level = helper.getLevel();
+		net.minecraft.world.entity.EntityType<?>[] allCustomTypes = {
+			ModEntities.SOLAR_SCORCHER, ModEntities.DUST_BURROWER,
+			ModEntities.BASALT_STALKER, ModEntities.PYROCLAST_GOLEM,
+			ModEntities.ABYSSAL_LURKER, ModEntities.LUMINOUS_SEA_DRIFTER,
+			ModEntities.CRYO_PHASE_WISP, ModEntities.VOID_CRAWLER,
+			ModEntities.LUMINOUS_GRAZER, ModEntities.AETHER_MANTA,
+			ModEntities.MARTIAN_DUST_LEVIATHAN,
+			ModEntities.IGNIS_FOUNDRY_WARDEN, ModEntities.CHARYBDIS_LEVIATHAN,
+			ModEntities.ORPHEUS_SINGULARITY_SENTINEL, ModEntities.EREBUS_ARK_COLOSSUS
+		};
+		for (var type : allCustomTypes) {
+			var entity = type.create(level);
+			helper.assertTrue(entity != null, "Custom entity type failed to instantiate: " + type.getDescriptionId());
+			entity.discard();
+		}
+
+		ServerLevel sanct = level.getServer().getLevel(ResourceKey.create(Registries.DIMENSION, ExoplanetRoute.SANCTUARY.dimensionId()));
+		helper.assertTrue(sanct != null, "Sanctuary dimension must exist");
+		BlockPos sanctBase = ExoplanetLandmarkBuilder.ensureLandmarkBuilt(sanct, ExoplanetRoute.SANCTUARY);
+		BlockPos altarPos = sanctBase.offset(0, 1, -2);
+		int altarCx = altarPos.getX() >> 4;
+		int altarCz = altarPos.getZ() >> 4;
+		sanct.setChunkForced(altarCx, altarCz, true);
+		sanct.setChunkForced(altarCx, altarCz - 1, true);
+		helper.assertTrue(sanct.getBlockState(altarPos).is(ModBlocks.BOSS_ALTAR),
+			"Sanctuary Landmark must include Guardian Awakening Altar");
+
+		// Wait 4 ticks so Sanctuary's PersistentEntitySectionManager promotes the forced chunk to entity-accessible!
+		helper.runAfterDelay(4, () -> {
+			// Ensure idempotency if a previous interrupted test run persisted an altar boss in build/run/gameTest/world
+			sanct.getEntitiesOfClass(TieredBossEntity.class, new AABB(altarPos).inflate(48.0)).forEach(TieredBossEntity::discard);
+
+			Player challenger = helper.makeMockPlayer(GameType.SURVIVAL);
+			var altarHit = new net.minecraft.world.phys.BlockHitResult(Vec3.atCenterOf(altarPos), Direction.UP, altarPos, false);
+			// Empty-handed Survival interaction must NOT allow free infinite boss farming!
+			sanct.getBlockState(altarPos).useWithoutItem(sanct, challenger, altarHit);
+			helper.assertTrue(
+				sanct.getEntitiesOfClass(TieredBossEntity.class, new AABB(altarPos).inflate(16.0)).isEmpty(),
+				"Empty-handed Survival click must require planetary Awakening Catalyst"
+			);
+
+			// Presenting Aetherium Crystal awakens Erebus Ark Colossus (>= 800 HP) and consumes 1 crystal
+			ItemStack catalyst = new ItemStack(ModItems.AETHERIUM_CRYSTAL, 2);
+			sanct.getBlockState(altarPos).useItemOn(
+				catalyst, sanct, challenger, net.minecraft.world.InteractionHand.MAIN_HAND, altarHit
+			);
+			helper.assertTrue(catalyst.getCount() == 1, "Awakening Altar must consume 1 catalyst crystal");
+			var colossusList = sanct.getEntitiesOfClass(
+				TieredBossEntity.class,
+				new AABB(altarPos).inflate(24.0),
+				b -> b.bossTier() == BossProgressionRules.BossTier.EREBUS_ARK_COLOSSUS
+			);
+			helper.assertTrue(!colossusList.isEmpty(), "Boss Altar on Sanctuary must summon Erebus Ark Colossus (altar=" + altarPos + ")");
+			helper.assertTrue(colossusList.get(0).getMaxHealth() >= 800.0f,
+				"Erebus Ark Colossus must have >= 800 HP, got " + colossusList.get(0).getMaxHealth());
+			colossusList.forEach(TieredBossEntity::discard);
+			sanct.setChunkForced(altarCx, altarCz, false);
+			sanct.setChunkForced(altarCx, altarCz - 1, false);
+			helper.succeed();
+		});
+	}
+
+	@GameTest(template = EMPTY_STRUCTURE, batch = "stellar_engineering", timeoutTicks = 100)
+	public void stellarEngineeringSwallowsDyingSunIntoVoidAndIgnitesNewStar(GameTestHelper helper) {
+		ServerLevel level = helper.getLevel();
+		MinecraftServer server = level.getServer();
+		var stellar = com.galacticpurpose.stellar.StellarEngineeringState.get(server);
+		stellar.forceStageForTesting(
+			com.galacticpurpose.stellar.StellarStage.DYING_RED_GIANT,
+			com.galacticpurpose.stellar.NewStarSpectrum.GOLDEN_MAIN_SEQUENCE,
+			server
+		);
+
+		var rm = server.getRecipeManager();
+		for (String id : new String[]{
+			"stellar_control_console",
+			"singularity_destabilizer_coil",
+			"protostar_ignition_seed"
+		}) {
+			helper.assertTrue(
+				rm.byKey(GalacticPurpose.id(id)).isPresent(),
+				"Missing Stellar Engineering recipe: " + id
+			);
+		}
+
+		BlockPos consoleRel = new BlockPos(2, 2, 2);
+		helper.setBlock(consoleRel, ModBlocks.STELLAR_CONTROL_CONSOLE);
+		var be = helper.getBlockEntity(consoleRel);
+		helper.assertTrue(be instanceof com.galacticpurpose.block.StellarControlConsoleBlockEntity,
+			"Expected StellarControlConsoleBlockEntity");
+		var console = (com.galacticpurpose.block.StellarControlConsoleBlockEntity) be;
+		console.setItem(0, new ItemStack(ModItems.STELLAR_SINGULARITY_MATRIX));
+		console.setItem(1, new ItemStack(ModItems.SINGULARITY_DESTABILIZER_COIL));
+		console.setItem(2, new ItemStack(ModItems.PROTOSTAR_IGNITION_SEED));
+		console.addEnergyForTesting(com.galacticpurpose.stellar.StellarEngineeringCalculator.CONSOLE_CAPACITY_RF);
+
+		// Also verify Bridge Deck places Stellar Control Console starboard of helm
+		BlockPos helmPos = com.galacticpurpose.ship.OrbitalShipCabinBuilder.helmPos(0);
+		com.galacticpurpose.ship.OrbitalShipCabinBuilder.buildCabin(
+			server.getLevel(com.galacticpurpose.ship.OrbitalTransitManager.ORBITAL_TRANSIT_KEY),
+			0, new net.minecraft.nbt.CompoundTag(), server.registryAccess()
+		);
+		helper.assertTrue(
+			server.getLevel(com.galacticpurpose.ship.OrbitalTransitManager.ORBITAL_TRANSIT_KEY)
+				.getBlockState(helmPos.offset(1, 0, 0)).is(ModBlocks.STELLAR_CONTROL_CONSOLE),
+			"Orbital Ship Bridge Deck must mount Stellar Control Console beside helm"
+		);
+
+		Player mockPlayer = helper.makeMockPlayer(GameType.SURVIVAL);
+		var transitState = com.galacticpurpose.ship.OrbitalTransitState.get(server);
+		var session = transitState.createSession(
+			mockPlayer.getUUID(), true, ExoplanetRoute.SANCTUARY,
+			net.minecraft.world.level.Level.OVERWORLD.location(), helper.absolutePos(new BlockPos(5, 2, 5)),
+			1000, 100_000L, new net.minecraft.nbt.CompoundTag()
+		);
+		session.vantageMode = com.galacticpurpose.stellar.StellarVantageMode.DEEP_VOID_VANTAGE;
+
+		// Stage 1: Cannot destabilize before coordinate lock
+		helper.assertFalse(
+			console.handleConsoleAction(server, null, session.vantageMode, com.galacticpurpose.menu.StellarControlMenu.BTN_DISABLE_STABILIZER),
+			"Stabilizer override must reject before solar coordinate lock"
+		);
+
+		helper.assertTrue(
+			console.handleConsoleAction(server, null, session.vantageMode, com.galacticpurpose.menu.StellarControlMenu.BTN_LOCK_SUN),
+			"Lock dying Sun coordinates must succeed when Matrix, Coil, and RF are present"
+		);
+		helper.assertTrue(stellar.isStage1TargetLocked(), "Stage 1 solar lock flag must be armed");
+
+		helper.assertTrue(
+			console.handleConsoleAction(server, null, session.vantageMode, com.galacticpurpose.menu.StellarControlMenu.BTN_DISABLE_STABILIZER),
+			"Disabling stabilizer in Deep Void must initiate Stage 1 Solar Extraction"
+		);
+		helper.assertTrue(console.getItem(1).isEmpty(), "Singularity Destabilizer Coil must be consumed on swallow");
+		helper.assertTrue(
+			console.storedRf() == com.galacticpurpose.stellar.StellarEngineeringCalculator.CONSOLE_CAPACITY_RF
+				- com.galacticpurpose.stellar.StellarEngineeringCalculator.STAGE1_RF_COST,
+			"Stage 1 must deduct 1,500,000 RF"
+		);
+
+		for (int i = 0; i < com.galacticpurpose.stellar.StellarEngineeringCalculator.SWALLOW_DURATION_TICKS; i++) {
+			stellar.advanceActiveEvent(server);
+		}
+		helper.assertTrue(
+			stellar.stage() == com.galacticpurpose.stellar.StellarStage.SOLAR_VOIDED_DARKNESS,
+			"Completed Stage 1 swallow must transition galaxy to SOLAR_VOIDED_DARKNESS"
+		);
+
+		// Stage 2: Move session to Earth Orbit Genesis, select Cyan Exotic Star, and ignite Star Spawner
+		session.vantageMode = com.galacticpurpose.stellar.StellarVantageMode.EARTH_ORBIT_GENESIS;
+		stellar.selectSpectrum(com.galacticpurpose.stellar.NewStarSpectrum.CYAN_EXOTIC_STAR, server);
+		helper.assertTrue(
+			console.handleConsoleAction(server, null, session.vantageMode, com.galacticpurpose.menu.StellarControlMenu.BTN_IGNITE_STAR),
+			"Igniting Star Spawner in Earth Orbit must initiate Stage 2 Protostar Genesis"
+		);
+		helper.assertTrue(console.getItem(2).isEmpty(), "Protostar Ignition Seed must be consumed on Star Spawner");
+		helper.assertTrue(
+			console.storedRf() == com.galacticpurpose.stellar.StellarEngineeringCalculator.CONSOLE_CAPACITY_RF
+				- com.galacticpurpose.stellar.StellarEngineeringCalculator.STAGE1_RF_COST
+				- com.galacticpurpose.stellar.StellarEngineeringCalculator.STAGE2_RF_COST,
+			"Stage 2 must deduct 2,500,000 RF"
+		);
+
+		for (int i = 0; i < com.galacticpurpose.stellar.StellarEngineeringCalculator.GENESIS_DURATION_TICKS; i++) {
+			stellar.advanceActiveEvent(server);
+		}
+		helper.assertTrue(
+			stellar.stage() == com.galacticpurpose.stellar.StellarStage.NEW_STAR_IGNITED
+				&& stellar.selectedSpectrum() == com.galacticpurpose.stellar.NewStarSpectrum.CYAN_EXOTIC_STAR,
+			"Completed Stage 2 Genesis must transition to NEW_STAR_IGNITED with Cyan Exotic Star"
+		);
+
+		// Clean shared Overworld state for any subsequent tests
+		transitState.removeSession(mockPlayer.getUUID());
+		stellar.forceStageForTesting(
+			com.galacticpurpose.stellar.StellarStage.DYING_RED_GIANT,
+			com.galacticpurpose.stellar.NewStarSpectrum.GOLDEN_MAIN_SEQUENCE,
+			server
+		);
+		helper.succeed();
+	}
+
+	@GameTest(template = EMPTY_STRUCTURE, batch = "earth_restoration", skyAccess = true, timeoutTicks = 80)
+	public void earthWorldTerraformerRehabilitatesToSelfSustainingZeroRfEquilibrium(GameTestHelper helper) {
+		ServerLevel overworld = helper.getLevel();
+		MinecraftServer server = overworld.getServer();
+		helper.assertTrue(
+			server.getRecipeManager().byKey(GalacticPurpose.id("ark_biosphere_core")).isPresent(),
+			"Missing Ark Biosphere Core crafting recipe"
+		);
+
+		var stellar = com.galacticpurpose.stellar.StellarEngineeringState.get(server);
+		// Verify solar-void freezing & crop lock first
+		stellar.forceStageForTesting(
+			com.galacticpurpose.stellar.StellarStage.SOLAR_VOIDED_DARKNESS,
+			com.galacticpurpose.stellar.NewStarSpectrum.BLUE_WHITE_STAR,
+			server
+		);
+		BlockPos cropRel = new BlockPos(4, 2, 4);
+		helper.assertTrue(
+			ExoNutritionTicker.shouldBlockCropGrowth(overworld, helper.absolutePos(cropRel)),
+			"Solar-void starless Earth must still block open-sky crops"
+		);
+
+		// Transition to NEW_STAR_IGNITED (0%) and build test terrain + player chest structure
+		stellar.forceStageForTesting(
+			com.galacticpurpose.stellar.StellarStage.NEW_STAR_IGNITED,
+			com.galacticpurpose.stellar.NewStarSpectrum.BLUE_WHITE_STAR,
+			server
+		);
+		BlockPos coarseRel = new BlockPos(2, 1, 2);
+		helper.setBlock(coarseRel, Blocks.COARSE_DIRT);
+		helper.setBlock(coarseRel.above(), Blocks.AIR);
+
+		BlockPos chestRel = new BlockPos(3, 2, 2);
+		helper.setBlock(chestRel, Blocks.CHEST);
+		helper.setBlock(new BlockPos(3, 1, 2), ModBlocks.LEAD_CONCRETE);
+
+		// Drive Ark Biosphere Core until Earth achieves 100% EARTH_SELF_SUSTAINING
+		BlockPos bioRel = new BlockPos(5, 2, 5);
+		helper.setBlock(bioRel, ModBlocks.ARK_BIOSPHERE_CORE);
+		var bioBe = helper.getBlockEntity(bioRel);
+		helper.assertTrue(bioBe instanceof com.galacticpurpose.block.ArkBiosphereCoreBlockEntity,
+			"Expected ArkBiosphereCoreBlockEntity");
+		var bio = (com.galacticpurpose.block.ArkBiosphereCoreBlockEntity) bioBe;
+		bio.addEnergyForTesting(1_000_000L);
+
+		BlockPos coarseAbs = helper.absolutePos(coarseRel);
+		BlockPos bioAbs = helper.absolutePos(bioRel);
+		for (int i = 0; i < 64 && !overworld.getBlockState(coarseAbs).is(Blocks.GRASS_BLOCK); i++) {
+			com.galacticpurpose.stellar.EarthWorldTerraformer.tryRehabilitateAt(overworld, coarseAbs, overworld.random);
+		}
+		helper.assertTrue(
+			overworld.getBlockState(coarseAbs).is(Blocks.GRASS_BLOCK),
+			"EarthWorldTerraformer must heal exposed coarse dirt back into living grass"
+		);
+		helper.assertTrue(
+			helper.getBlockState(chestRel).is(Blocks.CHEST)
+				&& helper.getBlockState(new BlockPos(3, 1, 2)).is(ModBlocks.LEAD_CONCRETE),
+			"Earth rehabilitation must strictly preserve player chests & structures"
+		);
+
+		for (int i = 0; i < 420 && stellar.stage() != com.galacticpurpose.stellar.StellarStage.EARTH_SELF_SUSTAINING; i++) {
+			bio.addEnergyForTesting(10_000L);
+			com.galacticpurpose.block.ArkBiosphereCoreBlockEntity.serverTick(overworld, bioAbs, overworld.getBlockState(bioAbs), bio);
+			com.galacticpurpose.block.ArkBiosphereCoreBlockEntity.serverTick(overworld, bioAbs, overworld.getBlockState(bioAbs), bio);
+		}
+		helper.assertTrue(
+			stellar.stage() == com.galacticpurpose.stellar.StellarStage.EARTH_SELF_SUSTAINING,
+			"Powered Ark Biosphere Core must restore Earth to 100% EARTH_SELF_SUSTAINING"
+		);
+
+		// Verify 0 RF/t suit demand (zero unshielded damage even at terminal day) & open-sky crop revival!
+		ClimateSnapshot revivedClimate = SolarInstabilityCalculator.evaluate(
+			500L, 6000L, true, false, false, ModConfig.get(), stellar.stage(), stellar.earthRestorationProgress()
+		);
+		helper.assertTrue(
+			revivedClimate.heatDamage() == 0.0f && revivedClimate.coldDamage() == 0.0f,
+			"Self-sustaining Earth must eliminate outdoor hazards so armor consumes 0 RF/t"
+		);
+		helper.assertFalse(
+			ExoNutritionTicker.shouldBlockCropGrowth(overworld, helper.absolutePos(cropRel)),
+			"Self-sustaining Earth must revive natural open-sky crop & sapling growth"
+		);
+
+		stellar.forceStageForTesting(
+			com.galacticpurpose.stellar.StellarStage.DYING_RED_GIANT,
+			com.galacticpurpose.stellar.NewStarSpectrum.GOLDEN_MAIN_SEQUENCE,
+			server
+		);
+		helper.succeed();
+	}
+
+	@GameTest(template = EMPTY_STRUCTURE, batch = "overhaul_verification", skyAccess = true, timeoutTicks = 120)
+	public void builtinMarsWormholeDroneBunkerFurnitureAndBlueprintLinkPersistenceWork(GameTestHelper helper) {
+		ServerLevel overworld = helper.getLevel();
+		MinecraftServer server = overworld.getServer();
+
+		// 1. Built-in galacticpurpose:mars resolves cleanly without requiring external GC5 JAR
+		ServerLevel mars = com.galacticpurpose.compat.SpaceCompatManager.resolveMarsLevel(server);
+		helper.assertTrue(mars != null, "Built-in galacticpurpose:mars dimension must exist and resolve");
+		helper.assertTrue(com.galacticpurpose.compat.SpaceCompatManager.get().isMars(mars), "resolveMarsLevel must pass isMars()");
+
+		// 2. Sealed Lead Concrete bunker with interior furniture (chest + machine) stays 100% SEALED
+		BlockPos origin = new BlockPos(2, 2, 2);
+		for (int dx = 0; dx <= 4; dx++) {
+			for (int dy = 0; dy <= 4; dy++) {
+				for (int dz = 0; dz <= 4; dz++) {
+					boolean shell = dx == 0 || dx == 4 || dy == 0 || dy == 4 || dz == 0 || dz == 4;
+					helper.setBlock(origin.offset(dx, dy, dz), shell ? ModBlocks.LEAD_CONCRETE : Blocks.AIR);
+				}
+			}
+		}
+		helper.setBlock(origin.offset(1, 1, 1), Blocks.CHEST);
+		helper.setBlock(origin.offset(3, 1, 1), ModBlocks.SOLAR_TELEMETRY_MONITOR);
+		BlockPos eyeAbs = helper.absolutePos(origin.offset(2, 2, 2));
+		var assess = com.galacticpurpose.terraforming.RadiationShelterChecker.evaluateShelter(overworld, eyeAbs);
+		helper.assertTrue(
+			assess.status() == com.galacticpurpose.terraforming.RadiationShelterChecker.ShelterStatus.SEALED,
+			"Sealed lead bunker with interior chests/monitors must remain SEALED, got " + assess.status()
+		);
+		for (int dx = 0; dx <= 4; dx++) {
+			for (int dy = 0; dy <= 4; dy++) {
+				for (int dz = 0; dz <= 4; dz++) {
+					helper.setBlock(origin.offset(dx, dy, dz), Blocks.AIR);
+				}
+			}
+		}
+
+		// 3. Wormhole Cargo & Outpost Drone spawns IDLE, stores cargo stacks, and tracks bay count
+		BlockPos droneSpot = helper.absolutePos(new BlockPos(8, 2, 2));
+		com.galacticpurpose.entity.WormholeDroneEntity drone =
+			com.galacticpurpose.entity.WormholeDroneEntity.spawnAt(overworld, droneSpot.getX() + 0.5, droneSpot.getY(), droneSpot.getZ() + 0.5, null);
+		helper.assertTrue(drone != null && drone.droneMode() == com.galacticpurpose.entity.WormholeDroneEntity.MODE_IDLE,
+			"Wormhole Drone must spawn in IDLE mode");
+		drone.cargo().setItem(0, new ItemStack(ModBlocks.LEAD_CONCRETE, 16));
+		drone.cargo().setItem(1, new ItemStack(ModBlocks.STARSHIP_CARGO_LOCKER, 1));
+		helper.assertTrue(drone.cargoStackCount() == 2,
+			"Wormhole Drone cargo bay must track loaded supply stacks");
+		drone.discard();
+
+		// 4. Packed Starship Blueprint preserves originDimId + originCorePos
+		BlockPos linkCore = new BlockPos(12, 70, -34);
+		ItemStack bp = new ItemStack(ModItems.STARSHIP_BLUEPRINT);
+		com.galacticpurpose.item.StarshipBlueprintItem.writePackedState(bp, 1400, 320_000L, overworld.dimension().location(), linkCore);
+		helper.assertTrue(
+			overworld.dimension().location().equals(com.galacticpurpose.item.StarshipBlueprintItem.readOriginDim(bp)),
+			"Packed Blueprint must preserve originDimId"
+		);
+		helper.assertTrue(
+			linkCore.equals(com.galacticpurpose.item.StarshipBlueprintItem.readOriginCorePos(bp)),
+			"Packed Blueprint must preserve originCorePos"
+		);
+
+		// 5. Verify new progression & architectural recipes loaded cleanly
+		var rm = server.getRecipeManager();
+		for (String id : new String[]{
+			"wormhole_cargo_drone", "ignis_thermal_blade", "abyssal_harpoon",
+			"starship_fuel_cell_thermium", "lead_concrete_chitin",
+			"pyroclast_brick_stairs", "sanctuary_brick_slab", "starship_hull_stairs",
+			"flux_cable", "superconductor_cable", "ignis_energy_cell", "quantum_energy_cell",
+			"cryo_coolant_canister", "starship_workbench", "magnetosphere_tower", "mars_dust_bricks"
+		}) {
+			helper.assertTrue(
+				rm.byKey(com.galacticpurpose.GalacticPurpose.id(id)).isPresent(),
+				"Missing overhaul recipe: " + id
+			);
+		}
+		helper.succeed();
+	}
+
+	@GameTest(template = EMPTY_STRUCTURE, batch = "overhaul2_systems", skyAccess = true, timeoutTicks = 120)
+	public void overhaul2CablesGroundBunkerMagnetosphereAndCryoCoolantWork(GameTestHelper helper) {
+		ServerLevel level = helper.getLevel();
+		level.getServer().overworld().setDayTime(6000L);
+
+		// 1. Flux Cable bridge transfers RF from SolarFluxGenerator (side) -> Cables -> BioDistiller (TOP port!)
+		BlockPos genPos = new BlockPos(1, 3, 1);
+		BlockPos cab1 = new BlockPos(2, 3, 1);
+		BlockPos cab2 = new BlockPos(3, 3, 1);
+		BlockPos distPos = new BlockPos(3, 2, 1);
+		helper.setBlock(genPos.below(), Blocks.STONE);
+		helper.setBlock(distPos.below(), Blocks.STONE);
+		helper.setBlock(genPos, ModBlocks.SOLAR_FLUX_GENERATOR);
+		helper.setBlock(cab1, ModBlocks.FLUX_CABLE);
+		helper.setBlock(cab2, ModBlocks.SUPERCONDUCTOR_CABLE);
+		helper.setBlock(distPos, ModBlocks.BIO_DISTILLER);
+
+		// 2. Natural Mars Regolith floor inside Lead Concrete walls+roof must evaluate 0% leak SEALED!
+		BlockPos bk = new BlockPos(6, 2, 6);
+		for (int dx = 0; dx <= 4; dx++) {
+			for (int dy = 0; dy <= 4; dy++) {
+				for (int dz = 0; dz <= 4; dz++) {
+					if (dy == 0) {
+						helper.setBlock(bk.offset(dx, dy, dz), ModBlocks.MARS_REGOLITH);
+					} else if (dx == 0 || dx == 4 || dy == 4 || dz == 0 || dz == 4) {
+						helper.setBlock(bk.offset(dx, dy, dz), ModBlocks.LEAD_CONCRETE);
+					} else {
+						helper.setBlock(bk.offset(dx, dy, dz), Blocks.AIR);
+					}
+				}
+			}
+		}
+		var groundAssess = RadiationShelterChecker.evaluateShelter(level, helper.absolutePos(bk.offset(2, 2, 2)));
+		helper.assertTrue(
+			groundAssess.isFullySealed(),
+			"Lead Bunker built on natural Mars Regolith floor must be 100% SEALED, got leak=" + groundAssess.leakagePercent()
+		);
+
+		// 3. Cryo-Coolant Canister gives superior +450 cooling on WormholeCore
+		helper.assertTrue(
+			WormholeCoreBlockEntity.getCoolantValue(new ItemStack(ModItems.CRYO_COOLANT_CANISTER)) >= 450,
+			"Cryo-Coolant Canister must deliver >= 450 cooling units"
+		);
+
+		// 3b. Creative Mode Tab must build cleanly with ZERO duplicate ItemStack entries!
+		com.galacticpurpose.registry.ModItemGroups.MAIN_TAB.buildContents(
+			new net.minecraft.world.item.CreativeModeTab.ItemDisplayParameters(
+				level.enabledFeatures(), true, level.registryAccess()
+			)
+		);
+		helper.assertTrue(
+			!com.galacticpurpose.registry.ModItemGroups.MAIN_TAB.getDisplayItems().isEmpty(),
+			"Creative Mode Tab must populate items cleanly without duplicate stack crashes"
+		);
+
+		// 4. Built-in Mars Monolith builds cleanly with Martian Dust Bricks & Awakening Altar at (0, 1, -2)
+		ServerLevel mars = com.galacticpurpose.compat.SpaceCompatManager.resolveMarsLevel(level.getServer());
+		helper.assertTrue(mars != null, "Built-in Mars must resolve");
+		BlockPos monolith = ExoplanetLandmarkBuilder.ensureMarsMonolithBuilt(mars);
+		helper.assertTrue(
+			mars.getBlockState(monolith.offset(0, 1, -2)).is(ModBlocks.BOSS_ALTAR),
+			"Mars Monolith must place Guardian Awakening Altar for Martian Dust Leviathan"
+		);
+
+		// 5. Magnetosphere Tower placed in Mars Sector #1 (0, -420) activates dipole bit 0 when powered!
+		int[] sec0 = com.galacticpurpose.terraforming.MarsMagnetosphereRules.SECTOR_COORDS[0];
+		BlockPos towerPos = new BlockPos(sec0[0], 80, sec0[1]);
+		mars.getChunk(towerPos.getX() >> 4, towerPos.getZ() >> 4);
+		mars.setBlock(towerPos, ModBlocks.MAGNETOSPHERE_TOWER.defaultBlockState(), Block.UPDATE_ALL);
+		if (mars.getBlockEntity(towerPos) instanceof com.galacticpurpose.block.MagnetosphereTowerBlockEntity towerBe) {
+			try (Transaction tx = Transaction.openOuter()) {
+				towerBe.energyStorage().insert(50_000L, tx);
+				tx.commit();
+			}
+			for (int t = 0; t < 25; t++) {
+				com.galacticpurpose.block.MagnetosphereTowerBlockEntity.serverTick(mars, towerPos, mars.getBlockState(towerPos), towerBe);
+			}
+			helper.assertTrue(towerBe.isActive(), "Powered Magnetosphere Tower in Sector #1 must become active");
+		} else {
+			helper.fail("Expected MagnetosphereTowerBlockEntity on Mars");
+		}
+		mars.setBlock(towerPos, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
+
+		// 5b. Direct-section Mars chunk stage evolution fills low valleys (Y<=40/44), greens high plains & NEVER overwrites player structures!
+		BlockPos testChunkOrigin = new BlockPos(160, 0, 160);
+		var marsChunk = mars.getChunk(testChunkOrigin.getX() >> 4, testChunkOrigin.getZ() >> 4);
+		BlockPos playerBunkerBlock = new BlockPos(164, 36, 164);
+		mars.setBlock(playerBunkerBlock, ModBlocks.LEAD_CONCRETE.defaultBlockState(), Block.UPDATE_ALL);
+		mars.setBlock(playerBunkerBlock.above(), Blocks.CHEST.defaultBlockState(), Block.UPDATE_ALL);
+		MarsWorldTerraformer.transformChunkToStage(mars, marsChunk, 1, false);
+		MarsWorldTerraformer.transformChunkToStage(mars, marsChunk, 2, false);
+		helper.assertTrue(
+			mars.getBlockState(playerBunkerBlock).is(ModBlocks.LEAD_CONCRETE)
+				&& mars.getBlockState(playerBunkerBlock.above()).is(Blocks.CHEST),
+			"Mars planetary stage evolution must NEVER flood or overwrite player blocks/chests"
+		);
+		// Verify cheap 3x3 crafting table recipe for Starship Blueprint is removed (must use 8-module Starship Workbench!)
+		helper.assertTrue(
+			level.getServer().getRecipeManager().byKey(GalacticPurpose.id("starship_blueprint")).isEmpty(),
+			"Starship Blueprint must NOT be craftable in a plain 3x3 Crafting Table anymore"
+		);
+
+		BioDistillerBlockEntity distiller = helper.getBlockEntity(distPos);
+		helper.runAfterDelay(30, () -> {
+			helper.assertTrue(
+				distiller.energyStorage().getAmount() > 0L,
+				"Flux/Superconductor Cable bridge must deliver RF from Solar Generator into Bio-Distiller top port"
+			);
+			helper.succeed();
+		});
+	}
+
+	@GameTest(template = EMPTY_STRUCTURE, batch = "overhaul3_systems", skyAccess = true, timeoutTicks = 120)
+	public void overhaul3TieredFuelsMultiblocksLocalDomeAndWormholeExitWork(GameTestHelper helper) {
+		ServerLevel level = helper.getLevel();
+		MinecraftServer server = level.getServer();
+		server.overworld().setDayTime(6000L);
+
+		// 1. Verify Earth Kerosene, Erebus Plasma, Sanctuary Aether fuel & multiblock power recipes loaded!
+		var rm = server.getRecipeManager();
+		for (String id : new String[]{
+			"refined_kerosene_cell", "plasma_fuel_cell_ignis", "plasma_fuel_cell_abyssal",
+			"plasma_fuel_cell_quantum", "aether_fuel_cell", "solar_array_core", "fuel_turbine_core"
+		}) {
+			helper.assertTrue(
+				rm.byKey(GalacticPurpose.id(id)).isPresent(),
+				"Missing Overhaul 3.0 recipe: " + id
+			);
+		}
+
+		// 2. Verify 5x2x5 Solar Array multiblock assembly & high output (650 RF/t on Overworld)
+		BlockPos solarCore = new BlockPos(4, 3, 4);
+		BlockPos solarAbs = helper.absolutePos(solarCore);
+		helper.setBlock(solarCore, ModBlocks.SOLAR_ARRAY_CORE);
+		Player creativeBuilder = helper.makeMockPlayer(GameType.CREATIVE);
+		for (int i = 0; i < 4; i++) {
+			StructureAssemblerItem.assemblePowerMultiblock(
+				level, solarAbs, creativeBuilder,
+				com.galacticpurpose.power.PowerMultiblockValidator.SOLAR_ARRAY_LAYOUT,
+				"block.galacticpurpose.solar_array_core"
+			);
+		}
+		helper.assertTrue(
+			com.galacticpurpose.power.PowerMultiblockValidator.validateSolarArray(level, solarAbs).valid(),
+			"Assembled 5x2x5 Solar Array must pass validation"
+		);
+
+		// 3. Verify 3x3x3 Fuel Turbine multiblock assembly & tiered fuel burning
+		BlockPos turbCore = new BlockPos(11, 3, 4);
+		BlockPos turbAbs = helper.absolutePos(turbCore);
+		helper.setBlock(turbCore, ModBlocks.FUEL_TURBINE_CORE);
+		StructureAssemblerItem.assemblePowerMultiblock(
+			level, turbAbs, creativeBuilder,
+			com.galacticpurpose.power.PowerMultiblockValidator.FUEL_TURBINE_LAYOUT,
+			"block.galacticpurpose.fuel_turbine_core"
+		);
+		helper.assertTrue(
+			com.galacticpurpose.power.PowerMultiblockValidator.validateFuelTurbine(level, turbAbs).valid(),
+			"Assembled 3x3x3 Fuel Turbine must pass validation"
+		);
+		var turbBe = (com.galacticpurpose.block.FuelTurbineCoreBlockEntity) level.getBlockEntity(turbAbs);
+		helper.assertTrue(turbBe != null && turbBe.tryInsertFuel(new ItemStack(ModItems.REFINED_KEROSENE_CELL, 1), false),
+			"Fuel Turbine must accept Earth Refined Kerosene Cell");
+		helper.assertTrue(turbBe.activeRfPerTick() == 220L, "Refined Kerosene must run turbine at 220 RF/t");
+
+		// 4. Verify 7x9x7 Magnetosphere Spire assembly + Local Base Dome shielding on Mars!
+		ServerLevel mars = SpaceCompatManager.resolveMarsLevel(server);
+		helper.assertTrue(mars != null, "Built-in Mars must resolve");
+		int[] sec1 = com.galacticpurpose.terraforming.MarsMagnetosphereRules.SECTOR_COORDS[1];
+		BlockPos spirePos = new BlockPos(sec1[0], 90, sec1[1]);
+		mars.getChunk(spirePos.getX() >> 4, spirePos.getZ() >> 4);
+		mars.setBlock(spirePos, ModBlocks.MAGNETOSPHERE_TOWER.defaultBlockState(), Block.UPDATE_ALL);
+		for (int i = 0; i < 6; i++) {
+			StructureAssemblerItem.assemblePowerMultiblock(
+				mars, spirePos, creativeBuilder,
+				com.galacticpurpose.power.PowerMultiblockValidator.MAGNETOSPHERE_SPIRE_LAYOUT,
+				"block.galacticpurpose.magnetosphere_tower"
+			);
+		}
+		helper.assertTrue(
+			com.galacticpurpose.power.PowerMultiblockValidator.validateMagnetosphereSpire(mars, spirePos).valid(),
+			"7x9x7 Magnetosphere Spire assembled via Structure Assembler must validate"
+		);
+		if (mars.getBlockEntity(spirePos) instanceof com.galacticpurpose.block.MagnetosphereTowerBlockEntity spireBe) {
+			try (Transaction tx = Transaction.openOuter()) {
+				spireBe.energyStorage().insert(200_000L, tx);
+				tx.commit();
+			}
+			for (int t = 0; t < 25; t++) {
+				com.galacticpurpose.block.MagnetosphereTowerBlockEntity.serverTick(mars, spirePos, mars.getBlockState(spirePos), spireBe);
+			}
+			helper.assertTrue(spireBe.isActive() && spireBe.isSpireComplete(), "Powered 7x9x7 Spire must be active & complete");
+			MarsTerraformingState marsState = MarsTerraformingState.get(mars);
+			helper.assertTrue(
+				marsState.isPositionMagnetoShielded(spirePos.getX() + 40.0, spirePos.getZ()),
+				"Powered Magnetosphere Spire must project a 96m CME-free magnetic dome (pos=" + spirePos
+					+ ", mask=" + marsState.magnetosphereMask() + ", energy=" + spireBe.energyStorage().getAmount() + ")"
+			);
+		}
+		mars.setBlock(spirePos, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
+
+		// 5. Verify Wormhole Exit return transit spawns right at the Origin Wormhole sphere heading outward!
+		BlockPos fakeWh = helper.absolutePos(new BlockPos(2, 18, 12));
+		InterstellarShipEntity exitShip = InterstellarShipEntity.spawnForWormholeExit(
+			level, fakeWh, fakeWh.getX() + 34.5, fakeWh.getY() - 10.0, fakeWh.getZ() + 0.5,
+			1400, 200_000L, new net.minecraft.nbt.CompoundTag(), server.registryAccess(), level.dimension().location()
+		);
+		helper.assertTrue(
+			exitShip.position().distanceTo(Vec3.atCenterOf(fakeWh)) <= 12.0,
+			"Return transit must emerge straight OUT of Origin Wormhole sphere instead of dropping from sky!"
+		);
+		exitShip.discard();
+
+		var solarBe = (com.galacticpurpose.block.SolarArrayCoreBlockEntity) level.getBlockEntity(solarAbs);
+		helper.runAfterDelay(25, () -> {
+			helper.assertTrue(solarBe != null && solarBe.lastOutputPerTick() >= 600L,
+				"5x2x5 Solar Array must generate >= 600 RF/t under open Overworld sky");
+			helper.assertTrue(turbBe.energyStorage().getAmount() > 0L,
+				"3x3x3 Fuel Turbine must generate RF while burning Kerosene");
+			helper.succeed();
+		});
+	}
+
+	@GameTest(template = EMPTY_STRUCTURE, batch = "manual_flight", skyAccess = true, timeoutTicks = 160)
+	public void manualPhysicalFlightVtolBankingGravityAndRepairWork(GameTestHelper helper) {
+		ServerLevel level = helper.getLevel();
+		BlockPos pad = helper.absolutePos(new BlockPos(8, 2, 8));
+		for (int dx = -4; dx <= 4; dx++) {
+			for (int dz = -4; dz <= 4; dz++) {
+				level.setBlock(pad.offset(dx, -1, dz), Blocks.STONE.defaultBlockState(), Block.UPDATE_ALL);
+			}
+		}
+
+		InterstellarShipEntity ship = InterstellarShipEntity.spawnParked(
+			level, pad.getX() + 0.5, pad.getY() + 0.05, pad.getZ() + 0.5, 0.0f, 1200, 250_000L, false
+		);
+		Player pilot = helper.makeMockPlayer(GameType.SURVIVAL);
+		pilot.startRiding(ship, true);
+
+		// 1. Opening throttle from PARKED engages MODE_MANUAL_FLIGHT in VTOL mode!
+		ship.receiveManualPilotInput(pilot, new com.galacticpurpose.network.StarshipInputPayload(0f, 0f, 0f, 1.0f));
+		helper.assertTrue(ship.shipMode() == InterstellarShipEntity.MODE_MANUAL_FLIGHT,
+			"Opening throttle from parked must enter MODE_MANUAL_FLIGHT");
+		helper.assertTrue(ship.isVtolModeSynced(), "Manual flight must start in VTOL mode");
+
+		// 2. Climb off the ground cleanly with full VTOL throttle over 42 ticks
+		double startY = ship.getY();
+		for (int t = 0; t < 42; t++) {
+			ship.receiveManualPilotInput(pilot, new com.galacticpurpose.network.StarshipInputPayload(0f, 0f, 0f, 1.0f));
+			ship.tick();
+		}
+		helper.assertTrue(ship.getY() > startY + 3.0,
+			"Full VTOL throttle must lift ship off the pad, got dy=" + (ship.getY() - startY));
+		helper.assertTrue(ship.fuelUnits() < 1200, "Sustained manual thrust must consume fuel");
+
+		// 3. Toggle vector nozzles to Cruise (0 deg), retract gear, pitch forward & bank left -> curved turn!
+		ship.handlePilotAction(pilot, com.galacticpurpose.network.StarshipActionPayload.ACTION_TOGGLE_VECTOR_MODE);
+		ship.handlePilotAction(pilot, com.galacticpurpose.network.StarshipActionPayload.ACTION_TOGGLE_LANDING_GEAR);
+		helper.assertTrue(!ship.isVtolModeSynced() && !ship.isGearDownSynced(),
+			"Vector toggle & gear toggle must switch ship into Cruise mode with gear retracting");
+		float yawBeforeBank = ship.getYRot();
+		for (int t = 0; t < 28; t++) {
+			ship.receiveManualPilotInput(pilot, new com.galacticpurpose.network.StarshipInputPayload(0f, -1.0f, 0f, 0f));
+			ship.tick();
+		}
+		helper.assertTrue(ship.rollDeg() < -12.0f, "Holding A must bank wings left, got roll=" + ship.rollDeg());
+		float yawDelta = net.minecraft.util.Mth.wrapDegrees(ship.getYRot() - yawBeforeBank);
+		helper.assertTrue(yawDelta < -6.0f,
+			"Left bank in cruise must curve heading left, got dyaw=" + yawDelta);
+
+		// 4. Cut throttle to 0% -> ship MUST sink/glide downward under real gravity (no arcade hover!)
+		ship.handlePilotAction(pilot, com.galacticpurpose.network.StarshipActionPayload.ACTION_CUT_THROTTLE);
+		helper.assertTrue(ship.throttle() <= 0.001f, "Throttle cutoff action must zero throttle");
+		double yBeforeCut = ship.getY();
+		for (int t = 0; t < 24; t++) {
+			ship.receiveManualPilotInput(pilot, new com.galacticpurpose.network.StarshipInputPayload(0f, 0f, 0f, 0f));
+			ship.tick();
+		}
+		helper.assertTrue(ship.getDeltaMovement().y < -0.02 && ship.getY() < yBeforeCut - 1.0,
+			"Cutting throttle mid-air must cause ship to lose altitude under gravity, got vy="
+				+ ship.getDeltaMovement().y + ", dy=" + (ship.getY() - yBeforeCut));
+
+		// 5. Hover Mode engages physical +9° nose-up CoM balance trim!
+		ship.handlePilotAction(pilot, com.galacticpurpose.network.StarshipActionPayload.ACTION_TOGGLE_HOVER_MODE);
+		helper.assertTrue(ship.isHoverModeSynced(), "Hover toggle must enable Hover Mode");
+		for (int t = 0; t < 45; t++) {
+			ship.receiveManualPilotInput(pilot, new com.galacticpurpose.network.StarshipInputPayload(0f, 0f, 0f, 0f));
+			ship.tick();
+		}
+		helper.assertTrue(ship.pitchDeg() >= 4.0f,
+			"Hover Mode must trim nose upward (+9° CoM stance), got pitch=" + ship.pitchDeg());
+
+		// 6. Mid-air Auto-Land finds nearest flat site & transitions smoothly into MODE_AUTO_DESCENT!
+		ship.handlePilotAction(pilot, com.galacticpurpose.network.StarshipActionPayload.ACTION_ENGAGE_MANUAL_AUTO_LAND);
+		helper.assertTrue(ship.shipMode() == InterstellarShipEntity.MODE_AUTO_DESCENT,
+			"Mid-air Auto-Land action must transition ship into MODE_AUTO_DESCENT");
+
+		// 7. Hull repair item values
+		helper.assertTrue(InterstellarShipEntity.hullRepairAmount(new ItemStack(Items.IRON_INGOT)) == 15.0f,
+			"Iron Ingot must repair 15% hull integrity");
+		helper.assertTrue(InterstellarShipEntity.hullRepairAmount(new ItemStack(ModBlocks.STARSHIP_HULL_PLATING)) == 35.0f,
+			"Starship Hull Plating must repair 35% hull integrity");
+		helper.assertTrue(InterstellarShipEntity.hullRepairAmount(new ItemStack(ModBlocks.ARK_TITANIUM_PLATING)) == 50.0f,
+			"Ark Titanium Plating must repair 50% hull integrity");
+
+		ship.discard();
+		helper.succeed();
+	}
+
+	@GameTest(template = EMPTY_STRUCTURE, batch = "multiplayer_and_fixes", skyAccess = true, timeoutTicks = 180)
+	public void multiplayerShipMarsWaterFixAndReactorAssemblerWork(GameTestHelper helper) {
+		ServerLevel level = helper.getLevel();
+
+		// 1. Multi-passenger Starship seating (up to 4 crew) + distinct rotated seats + parked/launch nozzle 0 deg reset
+		BlockPos pad = helper.absolutePos(new BlockPos(8, 2, 8));
+		for (int dx = -4; dx <= 4; dx++) {
+			for (int dz = -4; dz <= 4; dz++) {
+				level.setBlock(pad.offset(dx, -1, dz), Blocks.STONE.defaultBlockState(), Block.UPDATE_ALL);
+			}
+		}
+		InterstellarShipEntity ship = InterstellarShipEntity.spawnParked(
+			level, pad.getX() + 0.5, pad.getY() + 0.05, pad.getZ() + 0.5, 0.0f, 1600, 250_000L, false
+		);
+		Player pilot = helper.makeMockPlayer(GameType.SURVIVAL);
+		Player copilot = helper.makeMockPlayer(GameType.SURVIVAL);
+		helper.assertTrue(pilot.startRiding(ship, true), "Pilot must board seat #0");
+		helper.assertTrue(copilot.startRiding(ship, true), "Co-pilot must board seat #1 on the same starship");
+		helper.assertTrue(ship.getPassengers().size() == 2,
+			"Starship must carry 2+ seated players simultaneously, got " + ship.getPassengers().size());
+		net.minecraft.world.phys.Vec3 pos0 = ship.getPassengerRidingPosition(pilot);
+		net.minecraft.world.phys.Vec3 pos1 = ship.getPassengerRidingPosition(copilot);
+		helper.assertTrue(pos0.distanceTo(pos1) > 1.0,
+			"Pilot and co-pilot must occupy distinct cockpit seats, got dist=" + pos0.distanceTo(pos1));
+
+		// Put nozzles into VTOL angle via manual flight, then settle back to parked -> nozzles must stow cleanly to 0 deg!
+		ship.receiveManualPilotInput(pilot, new com.galacticpurpose.network.StarshipInputPayload(0f, 0f, 0f, 1.0f));
+		helper.assertTrue(ship.syncedVectorAngle() >= 65.0f, "Manual VTOL takeoff must tilt nozzles downward");
+		ship.handlePilotAction(pilot, com.galacticpurpose.network.StarshipActionPayload.ACTION_CUT_THROTTLE);
+		for (int t = 0; t < 75; t++) {
+			ship.tick();
+		}
+		helper.assertTrue(ship.shipMode() == InterstellarShipEntity.MODE_PARKED && ship.syncedVectorAngle() < 2.0f,
+			"Parked starship must stow vector nozzles cleanly back to 0 deg, got mode="
+				+ ship.shipMode() + ", angle=" + ship.syncedVectorAngle());
+		pilot.stopRiding();
+		copilot.stopRiding();
+		ship.discard();
+
+		// 2. Shared multiplayer OrbitalTransitState crew session + NBT round-trip
+		com.galacticpurpose.ship.OrbitalTransitState transitState = com.galacticpurpose.ship.OrbitalTransitState.get(level.getServer());
+		java.util.UUID idA = java.util.UUID.randomUUID();
+		java.util.UUID idB = java.util.UUID.randomUUID();
+		var shared = transitState.createSharedSession(
+			java.util.List.of(idA, idB), false, ExoplanetRoute.HEPHAESTUS_IV,
+			Level.OVERWORLD.location(), pad, 1500, 200_000L, new net.minecraft.nbt.CompoundTag()
+		);
+		helper.assertTrue(transitState.getSession(idA) == shared && transitState.getSession(idB) == shared,
+			"Both co-op crew members must share the exact same TransitSession and cabin slot");
+		helper.assertTrue(shared.crewIds.size() == 2, "Shared TransitSession must retain both crew UUIDs");
+		transitState.removeSession(shared);
+		helper.assertTrue(transitState.getSession(idA) == null && transitState.getSession(idB) == null,
+			"Removing shared TransitSession must clean up all crew UUID mappings");
+
+		// 3. Aether Reactor Structure Assembler step-by-step auto-build (7x7x7)
+		BlockPos reactorCore = helper.absolutePos(new BlockPos(24, 6, 8));
+		for (int dy = -3; dy <= 3; dy++) {
+			for (int dx = -3; dx <= 3; dx++) {
+				for (int dz = -3; dz <= 3; dz++) {
+					level.setBlock(reactorCore.offset(dx, dy, dz), Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
+				}
+			}
+		}
+		level.setBlock(reactorCore, ModBlocks.AETHER_REACTOR_CORE.defaultBlockState(), Block.UPDATE_ALL);
+		Player creativeBuilder = helper.makeMockPlayer(GameType.CREATIVE);
+		for (int click = 0; click < 8; click++) {
+			com.galacticpurpose.item.StructureAssemblerItem.assembleAetherReactor(level, reactorCore, creativeBuilder);
+		}
+		var reactorCheck = com.galacticpurpose.reactor.AetherReactorValidator.validate(level, reactorCore);
+		helper.assertTrue(reactorCheck.valid(),
+			"Structure Assembler must assemble a valid 7x7x7 Aether Reactor, missing="
+				+ reactorCheck.missingBlockKey() + " @(" + reactorCheck.relX() + "," + reactorCheck.relY() + "," + reactorCheck.relZ() + ")");
+
+		// 4. Mars Terraforming fixes: Polar Ice hills must NOT become floating water mountains;
+		//    floating vaults above seaLevel must NOT leave dry water-walled pits; walled bunkers stay dry!
+		net.minecraft.world.level.chunk.LevelChunk testChunk = level.getChunk(99, 99);
+		int baseX = 99 << 4;
+		int baseZ = 99 << 4;
+		for (int lx = 0; lx < 16; lx++) {
+			for (int lz = 0; lz < 16; lz++) {
+				for (int y = 26; y <= 60; y++) {
+					level.setBlock(new BlockPos(baseX + lx, y, baseZ + lz),
+						y < 30 ? ModBlocks.MARS_IRON_OXIDE_STONE.defaultBlockState()
+							: (y == 30 ? ModBlocks.MARS_REGOLITH.defaultBlockState() : Blocks.AIR.defaultBlockState()),
+						Block.UPDATE_CLIENTS);
+				}
+			}
+		}
+		// 4a. Polar ice hill at (2, 2) rising to Y=55 (11 blocks above Stage 2 seaLevel=44)
+		for (int y = 30; y <= 52; y++) {
+			level.setBlock(new BlockPos(baseX + 2, y, baseZ + 2), ModBlocks.MARS_IRON_OXIDE_STONE.defaultBlockState(), Block.UPDATE_CLIENTS);
+		}
+		level.setBlock(new BlockPos(baseX + 2, 53, baseZ + 2), ModBlocks.MARS_PERMAFROST.defaultBlockState(), Block.UPDATE_CLIENTS);
+		level.setBlock(new BlockPos(baseX + 2, 54, baseZ + 2), ModBlocks.MARS_PERMAFROST.defaultBlockState(), Block.UPDATE_CLIENTS);
+		level.setBlock(new BlockPos(baseX + 2, 55, baseZ + 2), Blocks.ICE.defaultBlockState(), Block.UPDATE_CLIENTS);
+
+		// 4b. Floating vault roof at (7..9, 54, 7..9) hovering 10 blocks above seaLevel=44 over open Mars valley
+		for (int vx = 7; vx <= 9; vx++) {
+			for (int vz = 7; vz <= 9; vz++) {
+				level.setBlock(new BlockPos(baseX + vx, 54, baseZ + vz), ModBlocks.LEAD_CONCRETE.defaultBlockState(), Block.UPDATE_CLIENTS);
+			}
+		}
+
+		// 4c. Walled sealed bunker at (12..14, 31..48, 12..14)
+		for (int bx = 12; bx <= 14; bx++) {
+			for (int bz = 12; bz <= 14; bz++) {
+				for (int by = 30; by <= 48; by++) {
+					boolean edge = bx == 12 || bx == 14 || bz == 12 || bz == 14 || by == 30 || by == 48;
+					level.setBlock(new BlockPos(baseX + bx, by, baseZ + bz),
+						edge ? ModBlocks.LEAD_CONCRETE.defaultBlockState() : Blocks.AIR.defaultBlockState(),
+						Block.UPDATE_CLIENTS);
+				}
+			}
+		}
+
+		com.galacticpurpose.terraforming.MarsWorldTerraformer.transformChunkToStage(level, testChunk, 2, false);
+
+		// Verify Polar Ice hill melted cleanly with ZERO water above seaLevel=44!
+		helper.assertTrue(level.getBlockState(new BlockPos(baseX + 2, 55, baseZ + 2)).isAir(),
+			"Polar ice cap above seaLevel must melt to AIR, not floating water!");
+		helper.assertTrue(!level.getBlockState(new BlockPos(baseX + 2, 54, baseZ + 2)).is(Blocks.WATER),
+			"Polar permafrost above seaLevel must thaw to terrain/grass, never water! Got "
+				+ level.getBlockState(new BlockPos(baseX + 2, 54, baseZ + 2)));
+
+		// Verify ocean & seabed filled cleanly underneath floating vault (NO dry square pit!)
+		helper.assertTrue(level.getBlockState(new BlockPos(baseX + 8, 44, baseZ + 8)).is(Blocks.WATER),
+			"Open sea underneath a floating vault/overhang must fill cleanly with water up to seaLevel=44!");
+		helper.assertTrue(!level.getBlockState(new BlockPos(baseX + 8, 30, baseZ + 8)).is(ModBlocks.MARS_REGOLITH),
+			"Submerged seabed under floating vault must convert Mars regolith into lakebed sediment!");
+
+		// Verify walled player bunker stayed bone-dry!
+		helper.assertTrue(level.getBlockState(new BlockPos(baseX + 13, 44, baseZ + 13)).isAir(),
+			"Walled player bunker interior at seaLevel must remain bone-dry!");
+
+		helper.succeed();
+	}
+
+	@GameTest(template = EMPTY_STRUCTURE, batch = "shipyard_backpack_coop", skyAccess = true, timeoutTicks = 220)
+	public void coopProgressionBackpackShipyardAndDeconflictedLandingWork(GameTestHelper helper) {
+		ServerLevel level = helper.getLevel();
+
+		// 1. World-shared co-op progression: unlocking a milestone for Player A immediately unlocks for Player B!
+		var prog = com.galacticpurpose.progression.PlayerProgressionState.get(level.getServer());
+		java.util.UUID pA = java.util.UUID.randomUUID();
+		java.util.UUID pB = java.util.UUID.randomUUID();
+		prog.grantFlag(pA, com.galacticpurpose.progression.MissionProgress.BIT_BOSS_IGNIS);
+		helper.assertTrue(
+			(prog.getFlags(pB) & com.galacticpurpose.progression.MissionProgress.BIT_BOSS_IGNIS) != 0,
+			"World-shared co-op progression must sync milestones unlocked by Player A directly to Player B!"
+		);
+
+		// 2. 3-Tier Expedition Backpack: anti-nesting, container persistence, upgrade preservation, and Suit RF auto-feed!
+		ItemStack tier1 = new ItemStack(ModItems.EXPEDITION_BACKPACK);
+		helper.assertTrue(com.galacticpurpose.item.ExpeditionBackpackItem.isDisallowedInside(tier1),
+			"Backpacks must forbid nesting another backpack inside");
+		helper.assertTrue(com.galacticpurpose.item.ExpeditionBackpackItem.isDisallowedInside(new ItemStack(Items.SHULKER_BOX)),
+			"Backpacks must forbid nesting Shulker Boxes inside");
+
+		net.minecraft.core.NonNullList<ItemStack> bagContents = net.minecraft.core.NonNullList.withSize(27, ItemStack.EMPTY);
+		bagContents.set(0, new ItemStack(Items.DIAMOND, 12));
+		ItemStack chargedCell = new ItemStack(ModItems.LEAD_ENERGY_CELL);
+		team.reborn.energy.api.base.SimpleEnergyItem.setStoredEnergyUnchecked(chargedCell, 100_000L);
+		bagContents.set(1, chargedCell);
+		com.galacticpurpose.item.ExpeditionBackpackItem.saveContents(tier1, bagContents);
+
+		// Verify Tier 2 Cargo Backpack preserves contents on upgrade & automatically feeds Suit RF shield!
+		ItemStack tier2 = new ItemStack(ModItems.CARGO_BACKPACK);
+		tier2.set(net.minecraft.core.component.DataComponents.CONTAINER,
+			tier1.get(net.minecraft.core.component.DataComponents.CONTAINER));
+		var loadedT2 = com.galacticpurpose.item.ExpeditionBackpackItem.loadContents(tier2, 45);
+		helper.assertTrue(loadedT2.get(0).is(Items.DIAMOND) && loadedT2.get(0).getCount() == 12,
+			"Upgraded Cargo Backpack must preserve stored items from Tier 1");
+		Player suitUser = helper.makeMockPlayer(GameType.SURVIVAL);
+		suitUser.setItemSlot(net.minecraft.world.entity.EquipmentSlot.CHEST, new ItemStack(ModItems.THERMAL_CHESTPLATE));
+		suitUser.getInventory().setItem(3, tier2);
+		boolean poweredFromBag = com.galacticpurpose.item.SuitEnergyHelper.tryConsumeShieldEnergy(
+			suitUser, com.galacticpurpose.item.SuitEnergyHelper.HazardMode.OVERWORLD_CRITICAL, 20
+		);
+		helper.assertTrue(poweredFromBag,
+			"Tier 2 Cargo Backpack must automatically feed RF from internal energy cells to the equipped suit!");
+
+		// 3. 9x6x9 Multiblock Starship Shipyard: assemble with Structure Assembler -> fabricate physical ship -> auto-service -> deconstruct!
+		BlockPos consolePos = helper.absolutePos(new BlockPos(10, 2, 16));
+		for (int dx = -6; dx <= 6; dx++) {
+			for (int dz = -10; dz <= 2; dz++) {
+				for (int dy = 0; dy <= 7; dy++) {
+					level.setBlock(consolePos.offset(dx, dy, dz), Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
+				}
+				level.setBlock(consolePos.offset(dx, -1, dz), Blocks.STONE.defaultBlockState(), Block.UPDATE_ALL);
+			}
+		}
+		Direction facing = Direction.SOUTH; // back = NORTH (extends -Z)
+		level.setBlock(
+			consolePos,
+			ModBlocks.STARSHIP_WORKBENCH.defaultBlockState().setValue(com.galacticpurpose.block.StarshipWorkbenchBlock.FACING, facing),
+			Block.UPDATE_ALL
+		);
+		Player creative = helper.makeMockPlayer(GameType.CREATIVE);
+		var shipyardLayout = com.galacticpurpose.power.PowerMultiblockValidator.buildShipyardLayout(facing);
+		for (int click = 0; click < 8; click++) {
+			com.galacticpurpose.item.StructureAssemblerItem.assemblePowerMultiblock(
+				level, consolePos, creative, shipyardLayout, "block.galacticpurpose.starship_workbench"
+			);
+		}
+		var shipyardCheck = com.galacticpurpose.power.PowerMultiblockValidator.validateShipyard(level, consolePos, facing);
+		helper.assertTrue(shipyardCheck.valid(),
+			"Structure Assembler must build a valid 9x6x9 Starship Shipyard, missing=" + shipyardCheck.expectedBlockKey());
+
+		com.galacticpurpose.block.StarshipWorkbenchBlockEntity shipyardBe =
+			(com.galacticpurpose.block.StarshipWorkbenchBlockEntity) level.getBlockEntity(consolePos);
+		helper.assertTrue(shipyardBe != null, "Starship Workbench must have StarshipWorkbenchBlockEntity");
+		shipyardBe.addEnergyForTesting(180_000L);
+		shipyardBe.setItem(0, new ItemStack(ModBlocks.REINFORCED_VIEWPORT_GLASS, 2));
+		shipyardBe.setItem(1, new ItemStack(ModBlocks.STARSHIP_HULL_PLATING, 8));
+		shipyardBe.setItem(2, new ItemStack(ModBlocks.SOLAR_TELEMETRY_MONITOR, 1));
+		shipyardBe.setItem(3, new ItemStack(ModBlocks.STARSHIP_HELM, 1));
+		shipyardBe.setItem(4, new ItemStack(ModBlocks.SUIT_CHARGER, 1));
+		shipyardBe.setItem(5, new ItemStack(ModBlocks.STARSHIP_CARGO_LOCKER, 2));
+		shipyardBe.setItem(6, new ItemStack(ModBlocks.STARSHIP_THRUSTER_BLOCK, 4));
+		shipyardBe.setItem(7, new ItemStack(ModItems.STARSHIP_FUEL_CELL, 2));
+		helper.assertTrue(shipyardBe.tryStartFabrication(null), "Powered 9x6x9 Shipyard with 8 modules must start fabrication!");
+
+		for (int t = 0; t <= com.galacticpurpose.block.StarshipWorkbenchBlockEntity.FABRICATION_TICKS + 4; t++) {
+			com.galacticpurpose.block.StarshipWorkbenchBlockEntity.serverTick(level, consolePos, level.getBlockState(consolePos), shipyardBe);
+		}
+		BlockPos padCenter = shipyardBe.padCenterPos();
+		var spawnedShips = level.getEntitiesOfClass(
+			InterstellarShipEntity.class, new net.minecraft.world.phys.AABB(padCenter.above()).inflate(5.0)
+		);
+		helper.assertTrue(spawnedShips.size() == 1,
+			"Completed Shipyard welding must physically spawn 1 Horizon Lander directly on the bay pad, got " + spawnedShips.size());
+		InterstellarShipEntity builtShip = spawnedShips.get(0);
+
+		// Verify Drydock Auto-Service repairs hull & recharges RF of the parked ship
+		shipyardBe.addEnergyForTesting(40_000L);
+		long energyBefore = builtShip.energyStored();
+		for (int t = 0; t < 25; t++) {
+			com.galacticpurpose.block.StarshipWorkbenchBlockEntity.serverTick(level, consolePos, level.getBlockState(consolePos), shipyardBe);
+		}
+		helper.assertTrue(builtShip.energyStored() > energyBefore,
+			"Shipyard drydock auto-service must recharge parked starship RF!");
+
+		// 4. Smart De-Conflicted Multi-Ship Landings + Launch-Origin Anchor Memory
+		var secondSite = com.galacticpurpose.ship.StarshipLandingCalculator.findDeconflictedLandingSite(
+			level, padCenter.getX(), padCenter.getZ(), true
+		);
+		double sep = Math.hypot(secondSite.x() + 0.5 - builtShip.getX(), secondSite.z() + 0.5 - builtShip.getZ());
+		helper.assertTrue(sep >= com.galacticpurpose.ship.StarshipLandingCalculator.MIN_SHIP_SEPARATION - 1.0,
+			"Second arriving starship must de-conflict >= 26 blocks away from parked ship, got sep=" + sep);
+
+		var transitState = com.galacticpurpose.ship.OrbitalTransitState.get(level.getServer());
+		transitState.setDimensionLaunchAnchor(Level.OVERWORLD.location(), padCenter);
+		helper.assertTrue(padCenter.equals(transitState.getDimensionLaunchAnchor(Level.OVERWORLD.location())),
+			"OrbitalTransitState must remember planet launch origin anchor coordinates!");
+
+		// Verify physical deconstruction in Survival
+		helper.assertTrue(builtShip.deconstructShip(null), "Deconstructing parked ship must succeed");
+		helper.assertTrue(!builtShip.isAlive(), "Deconstructed ship must be removed from world");
+
+		helper.succeed();
 	}
 
 	private static void buildWormholeFrame(GameTestHelper helper, BlockPos corePos) {

@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "SS",
+    "SS"
+  ],
+  "key": {
+    "S": {
+      "item": "galacticpurpose:mars_iron_oxide_stone"
+    }
+  },
+  "result": {
+    "id": "galacticpurpose:mars_dust_bricks",
+    "count": 4
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "pattern": [
+    "APA",
+    "CQC",
+    "PFP"
+  ],
+  "key": {
+    "A": {
+      "item": "galacticpurpose:aetherium_crystal"
+    },
+    "P": {
+      "item": "galacticpurpose:ark_titanium_plating"
+    },
+    "C": {
+      "item": "galacticpurpose:aether_reactor_coil"
+    },
+    "Q": {
+      "item": "galacticpurpose:quantum_core"
+    },
+    "F": {
+      "item": "galacticpurpose:fusion_core"
+    }
+  },
+  "result": {
+    "count": 1,
+    "id": "galacticpurpose:aether_reactor_core"
+  }
+}

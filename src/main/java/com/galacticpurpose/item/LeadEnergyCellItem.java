@@ -16,7 +16,7 @@ import java.util.List;
  */
 public class LeadEnergyCellItem extends Item implements SimpleEnergyItem {
 	public static final long CAPACITY = 250_000L;
-	public static final long MAX_IO = 4_000L;
+	public static final long MAX_IO = 50_000L;
 
 	public LeadEnergyCellItem(Properties properties) {
 		super(properties);

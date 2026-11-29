@@ -16,7 +16,6 @@ import net.minecraft.world.entity.player.Inventory;
 public class WormholeCoreScreen extends AbstractContainerScreen<WormholeCoreMenu> {
 	private Button igniteButton;
 	private Button quenchButton;
-	private Button enterButton;
 
 	public WormholeCoreScreen(WormholeCoreMenu menu, Inventory inventory, Component title) {
 		super(menu, inventory, title);
@@ -34,17 +33,12 @@ public class WormholeCoreScreen extends AbstractContainerScreen<WormholeCoreMenu
 		int y = this.topPos + 87;
 		this.igniteButton = this.addRenderableWidget(
 			Button.builder(Component.translatable("gui.galacticpurpose.wormhole_btn_ignite"), b -> pressButton(0))
-				.bounds(this.leftPos + 8, y, 50, 16)
+				.bounds(this.leftPos + 8, y, 78, 16)
 				.build()
 		);
 		this.quenchButton = this.addRenderableWidget(
 			Button.builder(Component.translatable("gui.galacticpurpose.wormhole_btn_quench"), b -> pressButton(1))
-				.bounds(this.leftPos + 63, y, 50, 16)
-				.build()
-		);
-		this.enterButton = this.addRenderableWidget(
-			Button.builder(Component.translatable("gui.galacticpurpose.wormhole_btn_enter"), b -> pressButton(2))
-				.bounds(this.leftPos + 118, y, 50, 16)
+				.bounds(this.leftPos + 90, y, 78, 16)
 				.build()
 		);
 		updateButtonStates();
@@ -69,9 +63,6 @@ public class WormholeCoreScreen extends AbstractContainerScreen<WormholeCoreMenu
 		}
 		if (this.quenchButton != null) {
 			this.quenchButton.active = state != WormholeState.IDLE && state != WormholeState.SHUTTING_DOWN;
-		}
-		if (this.enterButton != null) {
-			this.enterButton.active = state == WormholeState.OPEN && this.menu.targetRoute() != null;
 		}
 	}
 

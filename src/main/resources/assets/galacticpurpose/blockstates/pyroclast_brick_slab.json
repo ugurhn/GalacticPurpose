@@ -1,0 +1,13 @@
+{
+  "variants": {
+    "type=bottom": {
+      "model": "galacticpurpose:block/pyroclast_brick_slab"
+    },
+    "type=double": {
+      "model": "galacticpurpose:block/pyroclast_bricks"
+    },
+    "type=top": {
+      "model": "galacticpurpose:block/pyroclast_brick_slab_top"
+    }
+  }
+}

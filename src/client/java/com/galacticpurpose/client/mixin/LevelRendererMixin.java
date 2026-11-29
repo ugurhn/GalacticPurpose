@@ -2,7 +2,10 @@ package com.galacticpurpose.client.mixin;
 
 import com.galacticpurpose.client.hud.ClientClimateState;
 import com.galacticpurpose.client.hud.ClientMarsState;
+import com.galacticpurpose.client.hud.ClientStellarState;
 import com.galacticpurpose.climate.CollapsePhase;
+import com.galacticpurpose.stellar.NewStarSpectrum;
+import com.galacticpurpose.stellar.StellarStage;
 import com.galacticpurpose.terraforming.SolarStormPhase;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
@@ -38,16 +41,22 @@ public abstract class LevelRendererMixin {
 
 	@ModifyConstant(method = "renderSky", constant = @Constant(floatValue = 30.0F))
 	private float galacticpurpose$scaleSolarRadius(float baseSunSize) {
+		boolean inSolarSystem = ClientClimateState.isActiveInDimension() || ClientMarsState.isActiveInDimension();
+		StellarStage stellarStage = ClientStellarState.stage();
+		if (inSolarSystem && stellarStage == StellarStage.SOLAR_VOIDED_DARKNESS) {
+			return 0.0F;
+		}
+		if (inSolarSystem && stellarStage.hasNewStar()) {
+			return ClientMarsState.isActiveInDimension() ? 22.0F : baseSunSize * 1.15F;
+		}
 		float time = galacticpurpose$elapsedSeconds();
 		if (ClientMarsState.isActiveInDimension()) {
 			if (!ClientMarsState.isRedGiantActive()) {
 				return 21.0F; // Distant faint sun before Red Giant expansion
 			}
-			boolean activeStorm = ClientMarsState.getStormPhase() == SolarStormPhase.ACTIVE;
-			float pulse = activeStorm
-				? 6.0F * Mth.sin(time * 3.4F)
-				: 2.5F * Mth.sin(time * 0.85F);
-			return (activeStorm ? 132.0F : 114.0F) + pulse;
+			float stormBlend = ClientMarsState.smoothStormIntensity();
+			float pulse = (2.5F + 3.5F * stormBlend) * Mth.sin(time * (0.85F + 2.4F * stormBlend));
+			return Mth.lerp(stormBlend, 114.0F, 130.0F) + pulse;
 		}
 		if (ClientClimateState.isActiveInDimension()) {
 			CollapsePhase phase = ClientClimateState.getPhase();
@@ -82,15 +91,37 @@ public abstract class LevelRendererMixin {
 		if (this.level == null) {
 			return;
 		}
+		boolean inSolarSystem = ClientClimateState.isActiveInDimension() || ClientMarsState.isActiveInDimension();
+		StellarStage stellarStage = ClientStellarState.stage();
+		float rainAlpha = 1.0F - this.level.getRainLevel(partialTick);
+		if (inSolarSystem && stellarStage == StellarStage.SOLAR_VOIDED_DARKNESS) {
+			RenderSystem.setShaderColor(0.0F, 0.0F, 0.0F, 0.0F);
+			return;
+		}
+		if (inSolarSystem && stellarStage.hasNewStar()) {
+			NewStarSpectrum spectrum = ClientStellarState.spectrum();
+			float sunRadius = galacticpurpose$scaleSolarRadius(30.0F);
+			Matrix4f sunMat = new Matrix4f(viewMatrix);
+			sunMat.rotate(Axis.YP.rotationDegrees(-90.0F));
+			sunMat.rotate(Axis.XP.rotationDegrees(this.level.getTimeOfDay(partialTick) * 360.0F));
+			int coronaRgb = spectrum.coronaRgb();
+			float hr = ((coronaRgb >> 16) & 0xFF) / 255.0F;
+			float hg = ((coronaRgb >> 8) & 0xFF) / 255.0F;
+			float hb = (coronaRgb & 0xFF) / 255.0F;
+			Tesselator tess = Tesselator.getInstance();
+			RenderSystem.setShader(GameRenderer::getPositionColorShader);
+			galacticpurpose$drawRadialDisc(tess, sunMat, sunRadius * 1.95F, hr, hg, hb, 0.48F * rainAlpha, 32);
+			RenderSystem.setShader(GameRenderer::getPositionTexShader);
+			RenderSystem.setShaderColor(spectrum.skyTintR(), spectrum.skyTintG(), spectrum.skyTintB(), rainAlpha);
+			return;
+		}
 		float redFactor = galacticpurpose$computeRedGiantFactor();
 		if (redFactor <= 0.01F) {
 			return;
 		}
-
-		float rainAlpha = 1.0F - this.level.getRainLevel(partialTick);
-		boolean activeStorm = ClientMarsState.isActiveInDimension()
-			&& ClientMarsState.isRedGiantActive()
-			&& ClientMarsState.getStormPhase() == SolarStormPhase.ACTIVE;
+		float stormBlend = ClientMarsState.isActiveInDimension() && ClientMarsState.isRedGiantActive()
+			? ClientMarsState.smoothStormIntensity()
+			: 0.0F;
 		float sunRadius = galacticpurpose$scaleSolarRadius(30.0F);
 		float time = galacticpurpose$elapsedSeconds();
 
@@ -102,24 +133,25 @@ public abstract class LevelRendererMixin {
 		Tesselator tess = Tesselator.getInstance();
 		RenderSystem.setShader(GameRenderer::getPositionColorShader);
 
-		// Outer deep crimson corona + bright fiery orange photosphere bloom
-		float outerR = sunRadius * (activeStorm ? 2.15F : 1.78F);
-		float innerR = sunRadius * (activeStorm ? 1.25F : 1.08F);
-		float outerAlpha = Mth.clamp((0.52F * redFactor + (activeStorm ? 0.25F : 0.0F)) * rainAlpha, 0.0F, 0.92F);
-		float innerAlpha = Mth.clamp((0.72F * redFactor + (activeStorm ? 0.22F : 0.0F)) * rainAlpha, 0.0F, 0.96F);
+		// Soft multi-layered deep crimson corona & boiling orange photosphere bloom (no jagged triangles!)
+		float outerR = sunRadius * Mth.lerp(stormBlend, 1.85F, 2.25F);
+		float midR = sunRadius * Mth.lerp(stormBlend, 1.38F, 1.65F);
+		float innerR = sunRadius * Mth.lerp(stormBlend, 1.08F, 1.24F);
+		float outerAlpha = Mth.clamp((0.44F * redFactor + 0.24F * stormBlend) * rainAlpha, 0.0F, 0.85F);
+		float midAlpha = Mth.clamp((0.55F * redFactor + 0.22F * stormBlend) * rainAlpha, 0.0F, 0.90F);
+		float innerAlpha = Mth.clamp((0.72F * redFactor + 0.20F * stormBlend) * rainAlpha, 0.0F, 0.95F);
 
-		galacticpurpose$drawRadialDisc(tess, sunMat, outerR, 1.0F, 0.16F, 0.04F, outerAlpha, 36);
-		galacticpurpose$drawRadialDisc(tess, sunMat, innerR, 1.0F, activeStorm ? 0.42F : 0.28F, 0.07F, innerAlpha, 32);
-
-		if (activeStorm) {
-			// Rotating CME coronal mass ejection flare spikes blasting outward
-			galacticpurpose$drawStormFlareRays(tess, sunMat, sunRadius * 2.55F, time, rainAlpha);
+		galacticpurpose$drawRadialDisc(tess, sunMat, outerR, 1.0F, 0.14F, 0.03F, outerAlpha, 48);
+		galacticpurpose$drawRadialDisc(tess, sunMat, midR, 1.0F, 0.28F, 0.06F, midAlpha, 40);
+		galacticpurpose$drawRadialDisc(tess, sunMat, innerR, 1.0F, Mth.lerp(stormBlend, 0.28F, 0.44F), 0.08F, innerAlpha, 36);
+		if (stormBlend > 0.03F) {
+			galacticpurpose$drawStormFlareRays(tess, sunMat, sunRadius * Mth.lerp(stormBlend, 1.45F, 2.15F), time, rainAlpha * stormBlend);
 		}
 
 		// Restore PositionTexShader & tint vanilla's scaled Sun disc deep crimson-orange
 		RenderSystem.setShader(GameRenderer::getPositionTexShader);
-		float green = Mth.lerp(redFactor, 1.0F, activeStorm ? 0.36F : 0.22F);
-		float blue = Mth.lerp(redFactor, 1.0F, activeStorm ? 0.12F : 0.06F);
+		float green = Mth.lerp(redFactor, 1.0F, Mth.lerp(stormBlend, 0.22F, 0.36F));
+		float blue = Mth.lerp(redFactor, 1.0F, Mth.lerp(stormBlend, 0.06F, 0.12F));
 		RenderSystem.setShaderColor(1.0F, green, blue, rainAlpha);
 	}
 
@@ -141,6 +173,12 @@ public abstract class LevelRendererMixin {
 		CallbackInfo ci
 	) {
 		if (this.level != null) {
+			boolean inSolarSystem = ClientClimateState.isActiveInDimension() || ClientMarsState.isActiveInDimension();
+			if (inSolarSystem && ClientStellarState.stage() == StellarStage.SOLAR_VOIDED_DARKNESS) {
+				// Without a Sun, the Moon has no reflected sunlight -> near-invisible dark silhouette!
+				RenderSystem.setShaderColor(0.08F, 0.08F, 0.12F, 0.20F);
+				return;
+			}
 			float rainAlpha = 1.0F - this.level.getRainLevel(partialTick);
 			RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, rainAlpha);
 		}
@@ -154,6 +192,10 @@ public abstract class LevelRendererMixin {
 
 	@Unique
 	private static float galacticpurpose$computeRedGiantFactor() {
+		StellarStage stage = ClientStellarState.stage();
+		if (stage == StellarStage.SOLAR_VOIDED_DARKNESS || stage.hasNewStar()) {
+			return 0.0F;
+		}
 		if (ClientMarsState.isActiveInDimension()) {
 			return ClientMarsState.isRedGiantActive() ? 1.0F : 0.0F;
 		}
@@ -200,25 +242,23 @@ public abstract class LevelRendererMixin {
 		Matrix4f mat,
 		float maxRadius,
 		float time,
-		float rainAlpha
+		float intensityAlpha
 	) {
-		int spikes = 10;
-		BufferBuilder bb = tess.begin(VertexFormat.Mode.TRIANGLES, DefaultVertexFormat.POSITION_COLOR);
-		for (int i = 0; i < spikes; i++) {
-			float angle = (float) (i * (Math.PI * 2.0 / spikes)) + time * 0.16F;
-			float flareLen = maxRadius * (0.72F + 0.28F * Mth.sin(time * 2.8F + i * 1.7F));
-			float spread = 0.22F;
-			float baseR = maxRadius * 0.28F;
-			float x1 = Mth.cos(angle - spread) * baseR;
-			float z1 = Mth.sin(angle - spread) * baseR;
-			float x2 = Mth.cos(angle + spread) * baseR;
-			float z2 = Mth.sin(angle + spread) * baseR;
-			float xt = Mth.cos(angle) * flareLen;
-			float zt = Mth.sin(angle) * flareLen;
-			float baseA = Mth.clamp(0.58F * rainAlpha, 0.0F, 0.85F);
-			bb.addVertex(mat, x1, 100.0F, z1).setColor(1.0F, 0.52F, 0.14F, baseA);
-			bb.addVertex(mat, xt, 100.0F, zt).setColor(1.0F, 0.20F, 0.05F, 0.0F);
-			bb.addVertex(mat, x2, 100.0F, z2).setColor(1.0F, 0.52F, 0.14F, baseA);
+		// Smooth wavy solar prominence halo (zero sharp triangle spikes!)
+		int segments = 64;
+		float innerR = maxRadius * 0.44F;
+		BufferBuilder bb = tess.begin(VertexFormat.Mode.TRIANGLE_STRIP, DefaultVertexFormat.POSITION_COLOR);
+		for (int i = 0; i <= segments; i++) {
+			float angle = (float) (i * (Math.PI * 2.0 / segments));
+			float wave = 0.78F
+				+ 0.14F * Mth.sin(angle * 5.0F + time * 1.15F)
+				+ 0.08F * Mth.cos(angle * 9.0F - time * 1.85F);
+			float outerR = maxRadius * wave;
+			float c = Mth.cos(angle);
+			float s = Mth.sin(angle);
+			float a = Mth.clamp(0.32F * intensityAlpha, 0.0F, 0.45F);
+			bb.addVertex(mat, c * innerR, 100.0F, s * innerR).setColor(1.0F, 0.44F, 0.10F, a);
+			bb.addVertex(mat, c * outerR, 100.0F, s * outerR).setColor(1.0F, 0.18F, 0.04F, 0.0F);
 		}
 		BufferUploader.drawWithShader(bb.buildOrThrow());
 	}

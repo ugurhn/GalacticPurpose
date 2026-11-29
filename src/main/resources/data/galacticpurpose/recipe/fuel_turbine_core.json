@@ -1,0 +1,29 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "LTL",
+    "CEC",
+    "LIL"
+  ],
+  "key": {
+    "L": {
+      "item": "galacticpurpose:lead_concrete"
+    },
+    "T": {
+      "item": "galacticpurpose:starship_thruster_block"
+    },
+    "C": {
+      "item": "minecraft:copper_block"
+    },
+    "E": {
+      "item": "galacticpurpose:lead_energy_cell"
+    },
+    "I": {
+      "item": "minecraft:iron_block"
+    }
+  },
+  "result": {
+    "id": "galacticpurpose:fuel_turbine_core",
+    "count": 1
+  }
+}

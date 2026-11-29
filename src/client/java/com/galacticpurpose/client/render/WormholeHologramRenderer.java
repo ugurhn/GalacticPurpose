@@ -7,7 +7,10 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
 import net.minecraft.ChatFormatting;
+import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
@@ -18,7 +21,12 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
 
 /**
  * Projects a live, color-coded 3D ghost blueprint hologram into the world for both Personal (7x5x7)
@@ -200,5 +208,113 @@ public final class WormholeHologramRenderer {
 			pos.getX() + 0.96, pos.getY() + 0.96, pos.getZ() + 0.96,
 			rr, gg, bb, a
 		);
+	}
+
+	/**
+	 * Renders a clear, color-coded HUD legend whenever a 3D Wormhole Hologram is active,
+	 * including the EXACT block required at the player's crosshair plus remaining counts & Assembler tip!
+	 */
+	public static void renderHudOverlay(GuiGraphics graphics, DeltaTracker deltaTracker) {
+		Minecraft mc = Minecraft.getInstance();
+		if (anchorCorePos == null || mc.level == null || mc.player == null || mc.options.hideGui) {
+			return;
+		}
+		if (!mc.level.dimension().location().equals(anchorDimension)) {
+			return;
+		}
+
+		Level level = mc.level;
+		List<WormholeMultiblockValidator.StructureBlockSpec> blueprint =
+			WormholeMultiblockValidator.getRequiredBlueprint(activeTier);
+
+		int missingCore = level.getBlockState(anchorCorePos).is(ModBlocks.WORMHOLE_CORE) ? 0 : 1;
+		int missingInjector = 0;
+		int missingPylons = 0;
+		int missingConcrete = 0;
+
+		// Ray-pick which missing ghost block the player's crosshair is aiming at (up to 48m)
+		Vec3 eye = mc.player.getEyePosition(deltaTracker.getGameTimeDeltaPartialTick(false));
+		Vec3 look = mc.player.getViewVector(deltaTracker.getGameTimeDeltaPartialTick(false));
+		Vec3 end = eye.add(look.scale(48.0));
+		double bestDistSq = Double.MAX_VALUE;
+		Block aimedBlock = null;
+		BlockPos aimedPos = null;
+
+		if (missingCore > 0) {
+			Optional<Vec3> hit = new AABB(anchorCorePos).clip(eye, end);
+			if (hit.isPresent()) {
+				bestDistSq = hit.get().distanceToSqr(eye);
+				aimedBlock = ModBlocks.WORMHOLE_CORE;
+				aimedPos = anchorCorePos;
+			}
+		}
+
+		for (WormholeMultiblockValidator.StructureBlockSpec spec : blueprint) {
+			BlockPos worldPos = anchorCorePos.offset(spec.offset());
+			Block expected = spec.targetState().getBlock();
+			if (level.getBlockState(worldPos).is(expected)) {
+				continue;
+			}
+			if (expected == ModBlocks.WORMHOLE_INJECTOR) {
+				missingInjector++;
+			} else if (expected == ModBlocks.WORMHOLE_STABILIZER_PYLON) {
+				missingPylons++;
+			} else if (expected == ModBlocks.LEAD_CONCRETE) {
+				missingConcrete++;
+			}
+			Optional<Vec3> hit = new AABB(worldPos).clip(eye, end);
+			if (hit.isPresent()) {
+				double d2 = hit.get().distanceToSqr(eye);
+				if (d2 < bestDistSq) {
+					bestDistSq = d2;
+					aimedBlock = expected;
+					aimedPos = worldPos;
+				}
+			}
+		}
+
+		List<Component> lines = new ArrayList<>();
+		List<Integer> colors = new ArrayList<>();
+		lines.add(Component.translatable("hud.galacticpurpose.holo_title", Component.translatable(activeTier.translationKey())));
+		colors.add(0xFFFACC15);
+
+		if (aimedBlock != null && aimedPos != null) {
+			lines.add(Component.translatable("hud.galacticpurpose.holo_aimed", aimedBlock.getName(), aimedPos.getX(), aimedPos.getY(), aimedPos.getZ()));
+			colors.add(0xFF4ADE80);
+		}
+		if (missingCore > 0) {
+			lines.add(Component.literal("■ ").append(ModBlocks.WORMHOLE_CORE.getName()).append(" x" + missingCore));
+			colors.add(0xFFD946EF);
+		}
+		if (missingInjector > 0) {
+			lines.add(Component.literal("■ ").append(ModBlocks.WORMHOLE_INJECTOR.getName()).append(" x" + missingInjector));
+			colors.add(0xFFFBBF24);
+		}
+		if (missingPylons > 0) {
+			lines.add(Component.literal("■ ").append(ModBlocks.WORMHOLE_STABILIZER_PYLON.getName()).append(" x" + missingPylons));
+			colors.add(0xFF38BDF8);
+		}
+		if (missingConcrete > 0) {
+			lines.add(Component.literal("■ ").append(ModBlocks.LEAD_CONCRETE.getName()).append(" x" + missingConcrete));
+			colors.add(0xFF94A3B8);
+		}
+		lines.add(Component.translatable("hud.galacticpurpose.holo_assembler_tip"));
+		colors.add(0xFFCBD5E1);
+
+		Font font = mc.font;
+		int maxW = 0;
+		for (Component c : lines) {
+			maxW = Math.max(maxW, font.width(c));
+		}
+		int w = maxW + 14;
+		int h = 8 + lines.size() * 10;
+		int x = (graphics.guiWidth() - w) / 2;
+		int y = graphics.guiHeight() - h - 46;
+
+		graphics.fill(x, y, x + w, y + h, 0xCC09101D);
+		graphics.renderOutline(x, y, w, h, 0xFF38BDF8);
+		for (int i = 0; i < lines.size(); i++) {
+			graphics.drawString(font, lines.get(i), x + 7, y + 5 + i * 10, colors.get(i), true);
+		}
 	}
 }

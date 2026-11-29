@@ -11,23 +11,28 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.ItemInteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BaseEntityBlock;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityTicker;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraft.world.phys.shapes.VoxelShape;
 import team.reborn.energy.api.EnergyStorage;
 import team.reborn.energy.api.EnergyStorageUtil;
 
 /**
- * Survival-craftable Solar Flux Generator pushing standard Fabric Energy (E/RF) out all 6 faces
+ * Survival-craftable Solar Flux Generator pushing standard Fabric Energy (RF · RF/t) out all 6 faces
  * to Galactic Purpose, Galacticraft 5, Tech Reborn, Powah, AE2, or Modern Industrialization cables & machines.
  */
 public class SolarFluxGeneratorBlock extends BaseEntityBlock {
 	public static final MapCodec<SolarFluxGeneratorBlock> CODEC = simpleCodec(SolarFluxGeneratorBlock::new);
+	private static final VoxelShape SHAPE = Block.box(0.0, 0.0, 0.0, 16.0, 14.0, 16.0);
 
 	public SolarFluxGeneratorBlock(Properties properties) {
 		super(properties);
@@ -41,6 +46,11 @@ public class SolarFluxGeneratorBlock extends BaseEntityBlock {
 	@Override
 	protected RenderShape getRenderShape(BlockState state) {
 		return RenderShape.MODEL;
+	}
+
+	@Override
+	protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
+		return SHAPE;
 	}
 
 	@Override
@@ -66,7 +76,8 @@ public class SolarFluxGeneratorBlock extends BaseEntityBlock {
 		EnergyStorage itemEnergy = EnergyStorage.ITEM.find(stack, ContainerItemContext.forPlayerInteraction(player, hand));
 		if (itemEnergy != null && itemEnergy.supportsInsertion()) {
 			if (!level.isClientSide && level.getBlockEntity(pos) instanceof SolarFluxGeneratorBlockEntity gen) {
-				long moved = EnergyStorageUtil.move(gen.energyStorage(), itemEnergy, 25_000L, null);
+				long maxTransfer = player.isShiftKeyDown() ? gen.energyStorage().getAmount() : 50_000L;
+				long moved = EnergyStorageUtil.move(gen.energyStorage(), itemEnergy, Math.max(1L, maxTransfer), null);
 				player.displayClientMessage(
 					Component.translatable(
 						"message.galacticpurpose.solar_generator_charged_item",

@@ -1,23 +1,23 @@
 {
   "type": "minecraft:crafting_shaped",
   "pattern": [
-    "IQI",
+    "TQT",
     "QSQ",
-    "IQI"
+    "TQT"
   ],
   "key": {
-    "I": {
-      "item": "minecraft:iron_ingot"
+    "T": {
+      "item": "galacticpurpose:ark_titanium_ingot"
     },
     "Q": {
-      "item": "minecraft:quartz"
+      "item": "galacticpurpose:aetherium_crystal"
     },
     "S": {
       "item": "galacticpurpose:sanctuary_bricks"
     }
   },
   "result": {
-    "id": "galacticpurpose:ark_titanium_plating",
-    "count": 4
+    "count": 4,
+    "id": "galacticpurpose:ark_titanium_plating"
   }
 }

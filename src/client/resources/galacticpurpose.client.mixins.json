@@ -4,8 +4,14 @@
 	"compatibilityLevel": "JAVA_21",
 	"client": [
 		"CameraMixin",
+		"ClientLevelDataMixin",
 		"ClientLevelMixin",
-		"LevelRendererMixin"
+		"DimensionSpecialEffectsMixin",
+		"FogRendererMixin",
+		"HumanoidModelMixin",
+		"KeyboardInputMixin",
+		"LevelRendererMixin",
+		"OverworldFogEffectsMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1

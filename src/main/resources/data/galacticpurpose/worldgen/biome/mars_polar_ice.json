@@ -1,0 +1,46 @@
+{
+  "carvers": {
+    "air": [
+      "galacticpurpose:planet_cave",
+      "galacticpurpose:planet_canyon"
+    ]
+  },
+  "downfall": 0.0,
+  "effects": {
+    "fog_color": 13019578,
+    "sky_color": 11568548,
+    "water_color": 4159204,
+    "water_fog_color": 329011,
+    "particle": {
+      "options": { "type": "minecraft:snowflake" },
+      "probability": 0.005
+    }
+  },
+  "features": [
+    [], [], [], [], [], [],
+    [
+      "galacticpurpose:ore_lead_mars",
+      "galacticpurpose:mars_ice_deposit",
+      "minecraft:ore_iron_middle",
+      "minecraft:ore_copper",
+      "minecraft:ore_gold",
+      "minecraft:ore_redstone"
+    ],
+    [], [], [], []
+  ],
+  "has_precipitation": false,
+  "spawn_costs": {},
+  "spawners": {
+    "ambient": [],
+    "axolotls": [],
+    "creature": [],
+    "misc": [],
+    "monster": [
+      { "type": "galacticpurpose:dust_burrower", "weight": 14, "minCount": 1, "maxCount": 2 }
+    ],
+    "underground_water_creature": [],
+    "water_ambient": [],
+    "water_creature": []
+  },
+  "temperature": -0.9
+}

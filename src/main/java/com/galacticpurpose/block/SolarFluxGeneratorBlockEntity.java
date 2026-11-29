@@ -16,13 +16,15 @@ import team.reborn.energy.api.EnergyStorageUtil;
 import team.reborn.energy.api.base.SimpleEnergyStorage;
 
 /**
- * Generates clean solar energy (160-240 E/t under open daytime sky) and auto-pushes to all adjacent
+ * Generates clean solar energy (160-240 RF/t under open daytime sky) and auto-pushes to all adjacent
  * EnergyStorage.SIDED machines & cables (universal Fabric Energy / RF ecosystem compatibility!).
  */
 public class SolarFluxGeneratorBlockEntity extends BlockEntity {
 	public static final long CAPACITY = 100_000L;
-	public static final long MAX_EXTRACT = 4_000L;
-	public static final long BASE_GENERATION = 160L;
+	public static final long MAX_EXTRACT = 2_000L;
+	public static final long BASE_GENERATION = 35L;
+	public static final long MARS_GENERATION = 25L;
+	public static final long MARS_RED_GIANT_GENERATION = 45L;
 
 	private final SimpleEnergyStorage energyStorage = new SimpleEnergyStorage(CAPACITY, 0L, MAX_EXTRACT) {
 		@Override
@@ -51,10 +53,17 @@ public class SolarFluxGeneratorBlockEntity extends BlockEntity {
 		}
 		boolean skyOpen = OverworldHazardTicker.isExposedToSky(serverLevel, pos.above());
 		boolean daylight = serverLevel.isDay() && !serverLevel.isRaining();
+		var stellarStage = serverLevel.getServer() != null
+			? com.galacticpurpose.stellar.StellarEngineeringState.get(serverLevel.getServer()).stage()
+			: com.galacticpurpose.stellar.StellarStage.DYING_RED_GIANT;
 		long generated = 0L;
-		if (skyOpen && (daylight || SpaceCompatManager.get().isMars(serverLevel))) {
-			// High solar intensity on Mars / collapsing sun boosts generation cleanly
-			generated = SpaceCompatManager.get().isMars(serverLevel) ? 240L : BASE_GENERATION;
+		if (skyOpen && daylight && stellarStage != com.galacticpurpose.stellar.StellarStage.SOLAR_VOIDED_DARKNESS) {
+			if (SpaceCompatManager.get().isMars(serverLevel)) {
+				boolean redGiant = com.galacticpurpose.terraforming.MarsTerraformingState.get(serverLevel).isRedGiantActive();
+				generated = redGiant ? MARS_RED_GIANT_GENERATION : MARS_GENERATION;
+			} else {
+				generated = BASE_GENERATION;
+			}
 			if (gen.energyStorage.amount < CAPACITY) {
 				gen.energyStorage.amount = Math.min(CAPACITY, gen.energyStorage.amount + generated);
 				gen.setChanged();
@@ -62,9 +71,12 @@ public class SolarFluxGeneratorBlockEntity extends BlockEntity {
 		}
 		gen.lastOutputPerTick = generated;
 
-		// Push stored energy out to any adjacent machine/cable implementing EnergyStorage.SIDED!
+		// Push stored energy out side/bottom ports ONLY (never out the top photovoltaic glass!)
 		if (gen.energyStorage.amount > 0L) {
 			for (Direction dir : Direction.values()) {
+				if (dir == Direction.UP) {
+					continue;
+				}
 				EnergyStorage neighbor = EnergyStorage.SIDED.find(serverLevel, pos.relative(dir), dir.getOpposite());
 				if (neighbor != null && neighbor.supportsInsertion()) {
 					EnergyStorageUtil.move(gen.energyStorage, neighbor, MAX_EXTRACT, null);

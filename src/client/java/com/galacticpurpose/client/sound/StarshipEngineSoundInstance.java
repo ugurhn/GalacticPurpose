@@ -67,6 +67,7 @@ public class StarshipEngineSoundInstance extends AbstractTickableSoundInstance {
 					InterstellarShipEntity.MODE_RUNWAY_LAUNCH,
 					InterstellarShipEntity.MODE_AUTO_DESCENT,
 					InterstellarShipEntity.MODE_RELOCATING -> Profile.ASCENT_THRUST;
+				case InterstellarShipEntity.MODE_MANUAL_FLIGHT -> ship.thrustVisual() > 0.03f ? Profile.ASCENT_THRUST : null;
 				default -> null;
 			};
 		}
@@ -88,7 +89,8 @@ public class StarshipEngineSoundInstance extends AbstractTickableSoundInstance {
 			InterstellarShipEntity.class, mc.player.getBoundingBox().inflate(range)
 		)) {
 			int mode = s.shipMode();
-			if (mode == InterstellarShipEntity.MODE_PARKED) {
+			if (mode == InterstellarShipEntity.MODE_PARKED
+				|| (mode == InterstellarShipEntity.MODE_MANUAL_FLIGHT && s.thrustVisual() <= 0.03f)) {
 				continue;
 			}
 			double dSq = mc.player.distanceToSqr(s);
@@ -114,14 +116,16 @@ public class StarshipEngineSoundInstance extends AbstractTickableSoundInstance {
 		}
 
 		if (ClientOrbitalTransitState.inTransit()) {
+			this.relative = true;
 			boolean reentry = ClientOrbitalTransitState.reentryActive();
 			float entry = ClientOrbitalTransitState.entryProgress();
-			this.volume = reentry ? (0.58f + entry * 0.28f) : 0.48f;
+			this.volume = reentry ? (0.58f + entry * 0.28f) : 0.42f;
 			this.pitch = reentry ? (1.02f + entry * 0.14f) : 0.88f;
 			return;
 		}
 
 		if (mc.player.getVehicle() instanceof InterstellarShipEntity ship) {
+			this.relative = true;
 			int mode = ship.shipMode();
 			if (mode == InterstellarShipEntity.MODE_COUNTDOWN) {
 				float spool = Mth.clamp(ship.syncedCountdownTicks() / (float) StarshipFlightPhysics.COUNTDOWN_TICKS, 0.0f, 1.0f);
@@ -143,14 +147,24 @@ public class StarshipEngineSoundInstance extends AbstractTickableSoundInstance {
 				float thrust = ship.thrustVisual();
 				this.volume = 0.54f + thrust * 0.38f;
 				this.pitch = 0.90f + thrust * 0.16f;
+			} else if (mode == InterstellarShipEntity.MODE_MANUAL_FLIGHT) {
+				float thrust = Mth.clamp(ship.thrustVisual(), 0.0f, 1.0f);
+				float vtolTone = (ship.syncedVectorAngle() / 90.0f) * 0.08f;
+				this.volume = 0.18f + thrust * 0.62f;
+				this.pitch = 0.72f + thrust * 0.42f - vtolTone;
 			}
 		} else {
 			InterstellarShipEntity nearby = findNearestActiveShip(mc, 180.0);
 			if (nearby != null) {
+				// True 3D directional spatialization when listening to an autonomous/external ship!
+				this.relative = false;
+				this.x = nearby.getX();
+				this.y = nearby.getY();
+				this.z = nearby.getZ();
 				double dist = Math.sqrt(mc.player.distanceToSqr(nearby));
-				float atten = (float) Math.pow(Mth.clamp(1.0 - dist / 180.0, 0.12, 1.0), 1.05);
+				float atten = (float) Math.pow(Mth.clamp(1.0 - dist / 180.0, 0.08, 1.0), 1.35);
 				float thrust = nearby.thrustVisual();
-				this.volume = (0.48f + thrust * 0.44f) * atten;
+				this.volume = Mth.clamp((0.46f + thrust * 0.42f) * atten, 0.01f, 0.90f);
 				this.pitch = 0.88f + thrust * 0.16f;
 			}
 		}

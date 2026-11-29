@@ -2,6 +2,7 @@ package com.galacticpurpose.client.hud;
 
 import com.galacticpurpose.network.OrbitalTransitSyncPayload;
 import com.galacticpurpose.ship.StarshipFlightPhysics;
+import com.galacticpurpose.stellar.StellarVantageMode;
 import com.galacticpurpose.wormhole.ExoplanetRoute;
 import com.galacticpurpose.wormhole.WormholeLinkCalculator;
 import net.minecraft.util.Mth;
@@ -12,6 +13,9 @@ import net.minecraft.util.Mth;
  */
 public final class ClientOrbitalTransitState {
 	private static OrbitalTransitSyncPayload current = OrbitalTransitSyncPayload.inactive();
+	private static ExoplanetRoute lastValidRoute = ExoplanetRoute.HEPHAESTUS_IV;
+	private static boolean lastValidReturning = false;
+	private static boolean lastValidReentry = false;
 	private static long lastSyncNanos = 0L;
 	private static long arrivalFadeOutStartMs = 0L;
 	private static boolean arrivalFadeWarm = false;
@@ -20,9 +24,18 @@ public final class ClientOrbitalTransitState {
 	}
 
 	public static void apply(OrbitalTransitSyncPayload payload) {
-		if (!payload.inTransit() && current.inTransit() && current.reentryActive()) {
+		if (payload.inTransit()) {
+			ExoplanetRoute[] vals = ExoplanetRoute.values();
+			int idx = payload.routeOrdinal();
+			if (idx >= 0 && idx < vals.length) {
+				lastValidRoute = vals[idx];
+			}
+			lastValidReturning = payload.returning();
+			lastValidReentry = payload.reentryActive();
+		} else if (current.inTransit() && current.reentryActive()) {
 			arrivalFadeOutStartMs = System.currentTimeMillis();
 			arrivalFadeWarm = !current.returning();
+			lastValidReentry = true;
 		}
 		current = payload;
 		lastSyncNanos = System.nanoTime();
@@ -30,13 +43,31 @@ public final class ClientOrbitalTransitState {
 
 	public static void reset() {
 		current = OrbitalTransitSyncPayload.inactive();
+		lastValidRoute = ExoplanetRoute.HEPHAESTUS_IV;
+		lastValidReturning = false;
+		lastValidReentry = false;
 		lastSyncNanos = 0L;
 		arrivalFadeOutStartMs = 0L;
 	}
 
-	public static boolean inTransit() { return current.inTransit(); }
-	public static boolean returning() { return current.returning(); }
-	public static boolean reentryActive() { return current.reentryActive(); }
+	private static boolean isClientStillInOrbitalDimension() {
+		net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
+		return mc.level != null
+			&& mc.level.dimension().equals(com.galacticpurpose.ship.OrbitalTransitManager.ORBITAL_TRANSIT_KEY);
+	}
+
+	public static boolean inTransit() {
+		return current.inTransit() || isClientStillInOrbitalDimension();
+	}
+
+	public static boolean returning() {
+		return current.inTransit() ? current.returning() : lastValidReturning;
+	}
+
+	public static boolean reentryActive() {
+		return current.inTransit() ? current.reentryActive() : (isClientStillInOrbitalDimension() && lastValidReentry);
+	}
+
 	public static int fuelUnits() { return current.fuelUnits(); }
 	public static int elapsedTicks() { return current.elapsedTicks(); }
 	public static int cruiseDurationTicks() {
@@ -44,7 +75,10 @@ public final class ClientOrbitalTransitState {
 	}
 
 	public static float entryProgress() {
-		if (!current.inTransit() || !current.reentryActive()) {
+		if (!current.inTransit()) {
+			return (isClientStillInOrbitalDimension() && lastValidReentry) ? 1.0f : 0.0f;
+		}
+		if (!current.reentryActive()) {
 			return 0.0f;
 		}
 		int dur = Math.max(1, current.reentryDurationTicks());
@@ -78,7 +112,7 @@ public final class ClientOrbitalTransitState {
 	 */
 	public static float approachProgress() {
 		if (!current.inTransit()) {
-			return 0.0f;
+			return isClientStillInOrbitalDimension() ? 1.0f : 0.0f;
 		}
 		int dur = cruiseDurationTicks();
 		float extraTicks = 0.0f;
@@ -107,14 +141,23 @@ public final class ClientOrbitalTransitState {
 	}
 
 	public static ExoplanetRoute route() {
+		if (!current.inTransit()) {
+			return lastValidRoute;
+		}
 		ExoplanetRoute[] vals = ExoplanetRoute.values();
 		int idx = current.routeOrdinal();
-		return (idx >= 0 && idx < vals.length) ? vals[idx] : ExoplanetRoute.HEPHAESTUS_IV;
+		return (idx >= 0 && idx < vals.length) ? vals[idx] : lastValidRoute;
 	}
 
 	public static WormholeLinkCalculator.LinkStatus linkStatus() {
 		WormholeLinkCalculator.LinkStatus[] vals = WormholeLinkCalculator.LinkStatus.values();
 		int idx = current.linkStatusOrdinal();
 		return (idx >= 0 && idx < vals.length) ? vals[idx] : WormholeLinkCalculator.LinkStatus.UNLINKED;
+	}
+
+	public static StellarVantageMode vantageMode() {
+		return current.inTransit()
+			? StellarVantageMode.byOrdinal(current.vantageModeOrdinal())
+			: StellarVantageMode.NONE;
 	}
 }

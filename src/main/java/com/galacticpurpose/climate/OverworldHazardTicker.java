@@ -2,8 +2,14 @@ package com.galacticpurpose.climate;
 
 import com.galacticpurpose.compat.SpaceCompatManager;
 import com.galacticpurpose.config.ModConfig;
+import com.galacticpurpose.entity.InterstellarShipEntity;
+import com.galacticpurpose.item.SuitEnergyHelper;
+import com.galacticpurpose.item.ThermalArmorItem;
 import com.galacticpurpose.network.ClimateSyncPayload;
 import com.galacticpurpose.registry.ModDamageTypes;
+import com.galacticpurpose.stellar.EarthWorldTerraformer;
+import com.galacticpurpose.stellar.StellarEngineeringState;
+import com.galacticpurpose.stellar.StellarStage;
 import net.fabricmc.fabric.api.entity.event.v1.ServerEntityWorldChangeEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
@@ -40,21 +46,38 @@ public final class OverworldHazardTicker {
 			return;
 		}
 		ModConfig config = ModConfig.get();
-		if (level.getGameTime() % config.hazardCheckIntervalTicks() != 0L) {
-			return;
+		StellarEngineeringState stellar = StellarEngineeringState.get(level.getServer());
+		if (stellar.stage() == StellarStage.NEW_STAR_IGNITED || stellar.stage() == StellarStage.EARTH_SELF_SUSTAINING) {
+			EarthWorldTerraformer.tickPassiveRecovery(level, stellar.stage());
 		}
 
 		long dayTime = level.getDayTime();
 		long day = Math.max(0L, dayTime / TICKS_PER_DAY);
 		long timeOfDay = Math.floorMod(dayTime, TICKS_PER_DAY);
+		CollapsePhase currentPhase = CollapsePhase.STABLE;
+		if (stellar.stage().isDyingSunPresent()) {
+			currentPhase = SolarInstabilityCalculator.determinePhase(day, config);
+			float severity = SolarInstabilityCalculator.computeSeverity(day, config);
+			EarthSolarScorcher.tickScorching(level, currentPhase, stellar.stage(), timeOfDay, severity);
+			// Extreme solar scorching dries out rain/storms during CRITICAL/TERMINAL daytime
+			if ((currentPhase == CollapsePhase.CRITICAL || currentPhase == CollapsePhase.TERMINAL)
+				&& timeOfDay < 12_000L && level.isRaining() && level.getGameTime() % 60L == 0L) {
+				level.setWeatherParameters(6000, 0, false, false);
+			}
+		}
 
-		CollapsePhase currentPhase = SolarInstabilityCalculator.determinePhase(day, config);
-		announcePhaseChangeIfNeeded(level, currentPhase);
+		boolean intervalTick = (level.getGameTime() % config.hazardCheckIntervalTicks() == 0L);
+		if (intervalTick && stellar.stage().isDyingSunPresent()) {
+			announcePhaseChangeIfNeeded(level, currentPhase);
+		}
 
 		for (ServerPlayer player : level.players()) {
-			ClimateSnapshot snapshot = evaluateForPlayer(level, player, day, timeOfDay, config);
-			applyHazardsIfVulnerable(level, player, snapshot);
-			sendSnapshot(player, day, isExposedToSky(level, player), snapshot);
+			// Consume active armor RF smoothly every single tick so RF/t readout depletes continuously.
+			ClimateSnapshot tickSnapshot = evaluateForPlayer(level, player, day, timeOfDay, config, stellar, true, 1);
+			if (intervalTick) {
+				applyHazardsIfVulnerable(level, player, tickSnapshot);
+				sendSnapshot(player, day, isExposedToSky(level, player), tickSnapshot);
+			}
 		}
 	}
 
@@ -65,10 +88,11 @@ public final class OverworldHazardTicker {
 			return;
 		}
 		ModConfig config = ModConfig.get();
+		StellarEngineeringState stellar = StellarEngineeringState.get(level.getServer());
 		long dayTime = level.getDayTime();
 		long day = Math.max(0L, dayTime / TICKS_PER_DAY);
 		long timeOfDay = Math.floorMod(dayTime, TICKS_PER_DAY);
-		ClimateSnapshot snapshot = evaluateForPlayer(level, player, day, timeOfDay, config);
+		ClimateSnapshot snapshot = evaluateForPlayer(level, player, day, timeOfDay, config, stellar, false, 1);
 		sendSnapshot(player, day, isExposedToSky(level, player), snapshot);
 	}
 
@@ -77,12 +101,38 @@ public final class OverworldHazardTicker {
 		ServerPlayer player,
 		long day,
 		long timeOfDay,
-		ModConfig config
+		ModConfig config,
+		StellarEngineeringState stellar,
+		boolean consumeSuitEnergy,
+		int drainTicks
 	) {
-		boolean exposed = isExposedToSky(level, player);
+		boolean exposed = !(player.getVehicle() instanceof InterstellarShipEntity) && isExposedToSky(level, player);
 		boolean inWater = player.isInWaterRainOrBubble();
 		boolean thermalShield = SpaceCompatManager.get().hasThermalShield(player);
-		return SolarInstabilityCalculator.evaluate(day, timeOfDay, exposed, inWater, thermalShield, config);
+		StellarStage stage = stellar.stage();
+		float restProg = stellar.earthRestorationProgress();
+
+		if (thermalShield && exposed && ThermalArmorItem.hasFullSuit(player)
+			&& !player.isCreative() && !player.isSpectator()
+			&& stage != StellarStage.EARTH_SELF_SUSTAINING) {
+			ClimateSnapshot unshielded = SolarInstabilityCalculator.evaluate(
+				day, timeOfDay, true, inWater, false, config, stage, restProg
+			);
+			if (unshielded.heatDamage() > 0.0f || unshielded.coldDamage() > 0.0f) {
+				SuitEnergyHelper.HazardMode mode = unshielded.phase() == CollapsePhase.TERMINAL
+					? SuitEnergyHelper.HazardMode.OVERWORLD_TERMINAL
+					: SuitEnergyHelper.HazardMode.OVERWORLD_CRITICAL;
+				if (consumeSuitEnergy) {
+					thermalShield = SuitEnergyHelper.tryConsumeShieldEnergy(player, mode, drainTicks);
+					if (!thermalShield) {
+						SuitEnergyHelper.notifyShieldDepleted(player, level.getGameTime());
+					}
+				} else {
+					thermalShield = SuitEnergyHelper.hasAnyAvailableShieldPower(player, mode, drainTicks);
+				}
+			}
+		}
+		return SolarInstabilityCalculator.evaluate(day, timeOfDay, exposed, inWater, thermalShield, config, stage, restProg);
 	}
 
 	private static boolean isExposedToSky(ServerLevel level, ServerPlayer player) {

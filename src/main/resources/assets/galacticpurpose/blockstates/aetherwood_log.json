@@ -1,0 +1,16 @@
+{
+  "variants": {
+    "axis=x": {
+      "model": "galacticpurpose:block/aetherwood_log",
+      "x": 90,
+      "y": 90
+    },
+    "axis=y": {
+      "model": "galacticpurpose:block/aetherwood_log"
+    },
+    "axis=z": {
+      "model": "galacticpurpose:block/aetherwood_log",
+      "x": 90
+    }
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:smelting",
+  "ingredient": {
+    "item": "galacticpurpose:raw_ark_titanium"
+  },
+  "result": {
+    "id": "galacticpurpose:ark_titanium_ingot"
+  },
+  "experience": 1.2,
+  "cookingtime": 200
+}

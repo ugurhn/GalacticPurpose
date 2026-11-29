@@ -1,0 +1,26 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "ATA",
+    "BFB",
+    "ATA"
+  ],
+  "key": {
+    "A": {
+      "item": "galacticpurpose:aetherium_crystal"
+    },
+    "T": {
+      "item": "galacticpurpose:ark_titanium_ingot"
+    },
+    "B": {
+      "item": "galacticpurpose:exotic_bio_fuel"
+    },
+    "F": {
+      "item": "galacticpurpose:plasma_fuel_cell"
+    }
+  },
+  "result": {
+    "id": "galacticpurpose:aether_fuel_cell",
+    "count": 2
+  }
+}

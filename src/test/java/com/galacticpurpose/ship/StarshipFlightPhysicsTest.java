@@ -95,7 +95,7 @@ class StarshipFlightPhysicsTest {
 
 	@Test
 	void symmetric12000KmDistancesAndDistinctPlanetVsWormholeOpticsMatch() {
-		assertEquals(1800, StarshipFlightPhysics.CRUISE_DURATION_TICKS);
+		assertEquals(600, StarshipFlightPhysics.CRUISE_DURATION_TICKS);
 		assertEquals(7_000.0, StarshipFlightPhysics.PLANET_RADIUS_KM, 0.01);
 		assertEquals(0.030, StarshipFlightPhysics.WORMHOLE_RADIUS_KM, 0.001);
 

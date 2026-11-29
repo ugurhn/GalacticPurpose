@@ -1,0 +1,10 @@
+{
+  "type": "minecraft:stonecutting",
+  "ingredient": {
+    "item": "galacticpurpose:sanctuary_bricks"
+  },
+  "result": {
+    "id": "galacticpurpose:sanctuary_brick_stairs",
+    "count": 1
+  }
+}

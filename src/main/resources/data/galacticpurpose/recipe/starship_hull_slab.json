@@ -1,0 +1,15 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "###"
+  ],
+  "key": {
+    "#": {
+      "item": "galacticpurpose:starship_hull_plating"
+    }
+  },
+  "result": {
+    "id": "galacticpurpose:starship_hull_slab",
+    "count": 6
+  }
+}

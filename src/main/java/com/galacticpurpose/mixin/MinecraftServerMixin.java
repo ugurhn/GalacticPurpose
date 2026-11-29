@@ -68,16 +68,24 @@ public abstract class MinecraftServerMixin {
 		Registry<DimensionType> dimTypes = access.registryOrThrow(Registries.DIMENSION_TYPE);
 		Registry<Biome> biomes = access.registryOrThrow(Registries.BIOME);
 		Registry<NoiseGeneratorSettings> noiseSettings = access.registryOrThrow(Registries.NOISE_SETTINGS);
+		Registry<LevelStem> levelStems = access.registryOrThrow(Registries.LEVEL_STEM);
 
 		ServerLevelData overworldData = this.worldData.overworldData();
 		WorldBorder overworldBorder = overworld.getWorldBorder();
 		long obfuscatedSeed = BiomeManager.obfuscateSeed(this.worldData.worldGenOptions().seed());
 		boolean debugWorld = this.worldData.isDebugWorld();
 
+		// Register built-in Mars dimension for seamless standalone progression (coexists cleanly with GC5!)
+		galacticpurpose$tryInitDimension(
+			GalacticPurpose.id("mars"), GalacticPurpose.id("mars_rust_plains"),
+			levelStems, dimTypes, biomes, noiseSettings, overworld, overworldData, overworldBorder,
+			listener, debugWorld, obfuscatedSeed
+		);
+
 		for (ExoplanetRoute route : ExoplanetRoute.values()) {
 			galacticpurpose$tryInitDimension(
 				route.dimensionId(), GalacticPurpose.id(route.biomeId()),
-				dimTypes, biomes, noiseSettings, overworld, overworldData, overworldBorder,
+				levelStems, dimTypes, biomes, noiseSettings, overworld, overworldData, overworldBorder,
 				listener, debugWorld, obfuscatedSeed
 			);
 		}
@@ -85,7 +93,7 @@ public abstract class MinecraftServerMixin {
 		net.minecraft.resources.ResourceLocation transitId = GalacticPurpose.id("orbital_transit");
 		galacticpurpose$tryInitDimension(
 			transitId, transitId,
-			dimTypes, biomes, noiseSettings, overworld, overworldData, overworldBorder,
+			levelStems, dimTypes, biomes, noiseSettings, overworld, overworldData, overworldBorder,
 			listener, debugWorld, obfuscatedSeed
 		);
 	}
@@ -93,6 +101,7 @@ public abstract class MinecraftServerMixin {
 	private void galacticpurpose$tryInitDimension(
 		net.minecraft.resources.ResourceLocation dimId,
 		net.minecraft.resources.ResourceLocation biomeId,
+		Registry<LevelStem> levelStems,
 		Registry<DimensionType> dimTypes,
 		Registry<Biome> biomes,
 		Registry<NoiseGeneratorSettings> noiseSettings,
@@ -108,15 +117,18 @@ public abstract class MinecraftServerMixin {
 			return;
 		}
 
-		Holder<DimensionType> dimType = dimTypes.getHolder(ResourceKey.create(Registries.DIMENSION_TYPE, dimId)).orElse(null);
-		Holder<Biome> biome = biomes.getHolder(ResourceKey.create(Registries.BIOME, biomeId)).orElse(null);
-		Holder<NoiseGeneratorSettings> noise = noiseSettings.getHolder(ResourceKey.create(Registries.NOISE_SETTINGS, dimId)).orElse(null);
-		if (dimType == null || biome == null || noise == null) {
-			GalacticPurpose.LOGGER.warn("Skipping dimension {} initialization: missing datapack registry entries", dimId);
-			return;
+		// Prefer the full datapack LevelStem (preserving multi-noise multi-biome sources!) before FixedBiomeSource fallback
+		LevelStem stem = levelStems.get(ResourceKey.create(Registries.LEVEL_STEM, dimId));
+		if (stem == null) {
+			Holder<DimensionType> dimType = dimTypes.getHolder(ResourceKey.create(Registries.DIMENSION_TYPE, dimId)).orElse(null);
+			Holder<Biome> biome = biomes.getHolder(ResourceKey.create(Registries.BIOME, biomeId)).orElse(null);
+			Holder<NoiseGeneratorSettings> noise = noiseSettings.getHolder(ResourceKey.create(Registries.NOISE_SETTINGS, dimId)).orElse(null);
+			if (dimType == null || biome == null || noise == null) {
+				GalacticPurpose.LOGGER.warn("Skipping dimension {} initialization: missing datapack registry entries", dimId);
+				return;
+			}
+			stem = new LevelStem(dimType, new NoiseBasedChunkGenerator(new FixedBiomeSource(biome), noise));
 		}
-
-		LevelStem stem = new LevelStem(dimType, new NoiseBasedChunkGenerator(new FixedBiomeSource(biome), noise));
 		DerivedLevelData derivedData = new DerivedLevelData(this.worldData, overworldData);
 		ServerLevel customLevel = new ServerLevel(
 			(MinecraftServer) (Object) this,

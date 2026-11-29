@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "#  ",
+    "## ",
+    "###"
+  ],
+  "key": {
+    "#": {
+      "item": "galacticpurpose:cryo_bricks"
+    }
+  },
+  "result": {
+    "id": "galacticpurpose:cryo_brick_stairs",
+    "count": 4
+  }
+}

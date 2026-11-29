@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "lit=false": {
+      "model": "galacticpurpose:block/fuel_turbine_core"
+    },
+    "lit=true": {
+      "model": "galacticpurpose:block/fuel_turbine_core_lit"
+    }
+  }
+}

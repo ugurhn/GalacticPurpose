@@ -1,7 +1,10 @@
 package com.galacticpurpose.codex;
 
+import com.galacticpurpose.config.ModConfig;
+import com.galacticpurpose.network.ClientSoundEventPayload;
 import com.galacticpurpose.registry.ModItems;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
@@ -39,10 +42,26 @@ public final class MissionCodexGrantState extends SavedData {
 					player.drop(codex, false);
 				}
 				player.displayClientMessage(
+					Component.translatable("message.galacticpurpose.briefing_header")
+						.withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD),
+					false
+				);
+				player.displayClientMessage(
+					Component.translatable(
+						"message.galacticpurpose.briefing_body",
+						ModConfig.get().graceDays(),
+						ModConfig.get().terminalDay()
+					).withStyle(ChatFormatting.YELLOW),
+					false
+				);
+				player.displayClientMessage(
 					Component.translatable("message.galacticpurpose.codex_granted")
 						.withStyle(ChatFormatting.AQUA),
 					false
 				);
+				ServerPlayNetworking.send(player, new ClientSoundEventPayload(
+					ClientSoundEventPayload.EVENT_COUNTDOWN_PING, 0.55f, 1.10f
+				));
 			}
 		});
 	}

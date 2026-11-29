@@ -64,7 +64,7 @@ public class WormholeCoreBlockEntity extends BlockEntity
 	public static final int MAX_COOLANT_UNITS = 1_000;
 
 	private final NonNullList<ItemStack> items = NonNullList.withSize(4, ItemStack.EMPTY);
-	private final SimpleEnergyStorage energyStorage = new SimpleEnergyStorage(ENERGY_CAPACITY, 20_000L, 0L) {
+	private final SimpleEnergyStorage energyStorage = new SimpleEnergyStorage(ENERGY_CAPACITY, 250_000L, 0L) {
 		@Override
 		protected void onFinalCommit() {
 			WormholeCoreBlockEntity.this.setChanged();
@@ -203,9 +203,19 @@ public class WormholeCoreBlockEntity extends BlockEntity
 			if (player.getInventory().countItem(sanctuaryCard.getItem()) == 0) {
 				player.getInventory().placeItemBackInInventory(sanctuaryCard);
 			}
+			if (player instanceof ServerPlayer sp) {
+				com.galacticpurpose.progression.PlayerProgressionState.grant(
+					sp, com.galacticpurpose.progression.MissionProgress.BIT_QUANTUM_CORE
+				);
+			}
 			player.displayClientMessage(
 				Component.translatable("message.galacticpurpose.wormhole_quantum_upgraded")
 					.withStyle(ChatFormatting.LIGHT_PURPLE, ChatFormatting.BOLD),
+				false
+			);
+			player.displayClientMessage(
+				Component.translatable("message.galacticpurpose.wormhole_quantum_next_step")
+					.withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD),
 				false
 			);
 		}
@@ -234,9 +244,9 @@ public class WormholeCoreBlockEntity extends BlockEntity
 			&& core.activeTier == WormholeTier.COLOSSAL
 			&& serverLevel.getGameTime() % 4L == 0L) {
 			ExoplanetRoute route = core.selectedRoute();
+			Vec3 center = Vec3.atCenterOf(pos);
+			AABB coreSphere = new AABB(center, center).inflate(core.activeTier.coreRadius() + 1.2);
 			if (route != null) {
-				Vec3 center = Vec3.atCenterOf(pos);
-				AABB coreSphere = new AABB(center, center).inflate(core.activeTier.coreRadius() + 1.2);
 				for (InterstellarShipEntity ship : serverLevel.getEntitiesOfClass(InterstellarShipEntity.class, coreSphere)) {
 					if (ship.getFirstPassenger() instanceof ServerPlayer pilot
 						&& !pilot.isOnPortalCooldown()
@@ -251,6 +261,39 @@ public class WormholeCoreBlockEntity extends BlockEntity
 					if (!(player.getVehicle() instanceof InterstellarShipEntity)
 						&& player.position().distanceTo(center) <= core.activeTier.coreRadius() + 0.5) {
 						repelUnshieldedPlayer(serverLevel, pos, pos, player);
+					}
+				}
+			} else {
+				// Standby mode (Coordinate Card removed): physically repel ships & players so nothing enters an unlinked aperture!
+				double repelR = core.activeTier.coreRadius() + 2.2;
+				for (InterstellarShipEntity ship : serverLevel.getEntitiesOfClass(InterstellarShipEntity.class, coreSphere)) {
+					if (ship.position().distanceTo(center) <= repelR) {
+						Vec3 away = ship.position().subtract(center);
+						if (away.lengthSqr() < 0.05) away = new Vec3(0.0, 0.25, 1.0);
+						Vec3 push = away.normalize().scale(0.85);
+						ship.applyBlastImpulse(push, 4.0f, 0.0f);
+						if (ship.getFirstPassenger() instanceof ServerPlayer pilot) {
+							pilot.displayClientMessage(
+								Component.translatable("message.galacticpurpose.wormhole_no_card_standby")
+									.withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD),
+								true
+							);
+						}
+					}
+				}
+				for (ServerPlayer player : serverLevel.getEntitiesOfClass(ServerPlayer.class, coreSphere)) {
+					if (!(player.getVehicle() instanceof InterstellarShipEntity)
+						&& player.position().distanceTo(center) <= core.activeTier.coreRadius() + 1.2) {
+						Vec3 away = player.position().subtract(center);
+						if (away.lengthSqr() < 0.05) away = new Vec3(0.0, 0.35, 1.0);
+						Vec3 knock = away.normalize().scale(0.95);
+						player.push(knock.x, Math.max(0.22, knock.y * 0.4), knock.z);
+						player.hurtMarked = true;
+						player.displayClientMessage(
+							Component.translatable("message.galacticpurpose.wormhole_no_card_standby")
+								.withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD),
+							true
+						);
 					}
 				}
 			}
@@ -278,7 +321,14 @@ public class WormholeCoreBlockEntity extends BlockEntity
 		);
 
 		core.energyStorage.amount = Math.max(0L, core.energyStorage.amount - step.energyConsumed());
+		WormholeState prevWormholeState = core.wormholeState;
 		core.wormholeState = step.nextState();
+		if (prevWormholeState != WormholeState.OPEN && core.wormholeState == WormholeState.OPEN) {
+			com.galacticpurpose.progression.PlayerProgressionState.grantNearby(
+				serverLevel, Vec3.atCenterOf(pos), 64.0,
+				com.galacticpurpose.progression.MissionProgress.BIT_WORMHOLE_OPENED
+			);
+		}
 		core.tempCelsius = step.nextTempCelsius();
 		core.stabilityPercent = step.nextStabilityPercent();
 		core.chargePercent = step.nextChargePercent();
@@ -353,7 +403,7 @@ public class WormholeCoreBlockEntity extends BlockEntity
 		ContainerItemContext ctx = ContainerItemContext.ofSingleSlot(InventoryStorage.of(this, null).getSlot(3));
 		EnergyStorage itemEnergy = EnergyStorage.ITEM.find(battery, ctx);
 		if (itemEnergy != null && itemEnergy.supportsExtraction()) {
-			long moved = EnergyStorageUtil.move(itemEnergy, this.energyStorage, 20_000L, null);
+			long moved = EnergyStorageUtil.move(itemEnergy, this.energyStorage, 250_000L, null);
 			if (moved > 0) {
 				this.setChanged();
 			}
@@ -382,10 +432,11 @@ public class WormholeCoreBlockEntity extends BlockEntity
 	}
 
 	public static int getCoolantValue(ItemStack stack) {
-		if (stack.is(Items.BLUE_ICE)) return 350;
-		if (stack.is(Items.PACKED_ICE)) return 150;
-		if (stack.is(Items.ICE)) return 50;
-		if (stack.is(Items.WATER_BUCKET)) return 100;
+		if (stack.is(ModItems.CRYO_COOLANT_CANISTER)) return com.galacticpurpose.item.CryoCoolantCanisterItem.WORMHOLE_COOLANT_VALUE;
+		if (stack.is(Items.BLUE_ICE)) return 180;
+		if (stack.is(Items.PACKED_ICE)) return 75;
+		if (stack.is(Items.ICE)) return 25;
+		if (stack.is(Items.WATER_BUCKET)) return 50;
 		return 0;
 	}
 
@@ -572,7 +623,26 @@ public class WormholeCoreBlockEntity extends BlockEntity
 				if (player instanceof ServerPlayer sp) {
 					sp.closeContainer();
 				}
+				if (selectedRoute() == null) {
+					player.displayClientMessage(
+						Component.translatable("message.galacticpurpose.wormhole_no_card_standby")
+							.withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD),
+						false
+					);
+					return;
+				}
 				if (this.activeTier != WormholeTier.COLOSSAL) {
+					if (this.level instanceof ServerLevel sl) {
+						var drones = sl.getEntitiesOfClass(
+							com.galacticpurpose.entity.WormholeDroneEntity.class,
+							new AABB(this.worldPosition).inflate(16.0),
+							d -> d.droneMode() == com.galacticpurpose.entity.WormholeDroneEntity.MODE_IDLE
+						);
+						if (!drones.isEmpty() && player instanceof ServerPlayer sp) {
+							drones.get(0).tryDispatchToCore(sl, this.worldPosition, sp);
+							return;
+						}
+					}
 					player.displayClientMessage(
 						Component.translatable("message.galacticpurpose.wormhole_small_no_transit")
 							.withStyle(ChatFormatting.GOLD),

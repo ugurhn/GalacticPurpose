@@ -1,17 +1,41 @@
 {
-  "carvers": {},
+  "carvers": {
+    "air": [
+      "galacticpurpose:planet_cave",
+      "galacticpurpose:planet_cave_deep",
+      "galacticpurpose:planet_canyon"
+    ]
+  },
   "downfall": 0.5,
   "effects": {
     "fog_color": 732488,
     "sky_color": 658740,
     "water_color": 2131652,
-    "water_fog_color": 1387828
+    "water_fog_color": 1387828,
+    "particle": {
+      "options": {
+        "type": "minecraft:warped_spore"
+      },
+      "probability": 0.012
+    }
   },
   "features": [
-    [], [], [], [], [], [],
-    ["galacticpurpose:abyssal_vent"],
-    [], [],
-    ["minecraft:kelp_cold", "minecraft:seagrass_normal", "galacticpurpose:sea_pod_patch"],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [
+      "galacticpurpose:abyssal_vent"
+    ],
+    [],
+    [],
+    [
+      "minecraft:kelp_cold",
+      "minecraft:seagrass_normal",
+      "galacticpurpose:sea_pod_patch"
+    ],
     []
   ],
   "has_precipitation": false,
@@ -21,10 +45,24 @@
     "axolotls": [],
     "creature": [],
     "misc": [],
-    "monster": [],
+    "monster": [
+      {
+        "type": "galacticpurpose:abyssal_lurker",
+        "weight": 18,
+        "minCount": 1,
+        "maxCount": 2
+      }
+    ],
     "underground_water_creature": [],
     "water_ambient": [],
-    "water_creature": []
+    "water_creature": [
+      {
+        "type": "galacticpurpose:luminous_sea_drifter",
+        "weight": 26,
+        "minCount": 2,
+        "maxCount": 4
+      }
+    ]
   },
   "temperature": 0.5
 }

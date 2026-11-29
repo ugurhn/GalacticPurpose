@@ -1,0 +1,26 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "SSS",
+    "CEC",
+    "LLL"
+  ],
+  "key": {
+    "S": {
+      "item": "galacticpurpose:solar_flux_generator"
+    },
+    "C": {
+      "item": "minecraft:copper_block"
+    },
+    "E": {
+      "item": "galacticpurpose:lead_energy_cell"
+    },
+    "L": {
+      "item": "galacticpurpose:lead_concrete"
+    }
+  },
+  "result": {
+    "id": "galacticpurpose:solar_array_core",
+    "count": 1
+  }
+}

@@ -31,6 +31,8 @@ public final class WormholeReturnState extends SavedData {
 
 	private final Map<UUID, ReturnAnchor> returnAnchors = new HashMap<>();
 	private final Set<UUID> sanctuaryArrivals = new HashSet<>();
+	private final Set<String> discoveredLandmarks = new HashSet<>();
+	private final Set<String> visitedRoutes = new HashSet<>();
 
 	public static WormholeReturnState get(ServerLevel level) {
 		ServerLevel overworld = level.getServer().overworld();
@@ -60,6 +62,14 @@ public final class WormholeReturnState extends SavedData {
 				state.sanctuaryArrivals.add(entry.getUUID("Player"));
 			}
 		}
+		ListTag landmarks = tag.getList("DiscoveredLandmarks", Tag.TAG_STRING);
+		for (int i = 0; i < landmarks.size(); i++) {
+			state.discoveredLandmarks.add(landmarks.getString(i));
+		}
+		ListTag visited = tag.getList("VisitedRoutes", Tag.TAG_STRING);
+		for (int i = 0; i < visited.size(); i++) {
+			state.visitedRoutes.add(visited.getString(i));
+		}
 		return state;
 	}
 
@@ -85,7 +95,37 @@ public final class WormholeReturnState extends SavedData {
 			sanctuaryList.add(item);
 		}
 		tag.put("SanctuaryArrivals", sanctuaryList);
+
+		ListTag landmarks = new ListTag();
+		for (String k : this.discoveredLandmarks) {
+			landmarks.add(net.minecraft.nbt.StringTag.valueOf(k));
+		}
+		tag.put("DiscoveredLandmarks", landmarks);
+
+		ListTag visited = new ListTag();
+		for (String k : this.visitedRoutes) {
+			visited.add(net.minecraft.nbt.StringTag.valueOf(k));
+		}
+		tag.put("VisitedRoutes", visited);
 		return tag;
+	}
+
+	public boolean markLandmarkDiscovered(UUID playerId, String routeId) {
+		if (this.discoveredLandmarks.add(playerId + ":" + routeId)) {
+			this.setDirty();
+			return true;
+		}
+		return false;
+	}
+
+	public void markRouteVisited(UUID playerId, String routeId) {
+		if (this.visitedRoutes.add(playerId + ":" + routeId)) {
+			this.setDirty();
+		}
+	}
+
+	public boolean hasVisitedRoute(UUID playerId, String routeId) {
+		return this.visitedRoutes.contains(playerId + ":" + routeId);
 	}
 
 	public void setReturnAnchor(UUID playerId, ReturnAnchor anchor) {

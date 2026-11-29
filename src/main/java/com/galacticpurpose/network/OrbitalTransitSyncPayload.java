@@ -20,7 +20,8 @@ public record OrbitalTransitSyncPayload(
 	int reentryTicks,
 	int reentryDurationTicks,
 	int linkStatusOrdinal,
-	int fuelUnits
+	int fuelUnits,
+	int vantageModeOrdinal
 ) implements CustomPacketPayload {
 	public static final Type<OrbitalTransitSyncPayload> TYPE =
 		new Type<>(GalacticPurpose.id("orbital_transit_sync"));
@@ -35,6 +36,7 @@ public record OrbitalTransitSyncPayload(
 				buf.readVarInt(),
 				buf.readVarInt(),
 				buf.readBoolean(),
+				buf.readVarInt(),
 				buf.readVarInt(),
 				buf.readVarInt(),
 				buf.readVarInt(),
@@ -54,12 +56,13 @@ public record OrbitalTransitSyncPayload(
 			buf.writeVarInt(p.reentryDurationTicks);
 			buf.writeVarInt(p.linkStatusOrdinal);
 			buf.writeVarInt(p.fuelUnits);
+			buf.writeVarInt(p.vantageModeOrdinal);
 		}
 	};
 
 	public static OrbitalTransitSyncPayload inactive() {
 		return new OrbitalTransitSyncPayload(
-			false, false, 0, 0, StarshipFlightPhysics.CRUISE_DURATION_TICKS, false, 0, StarshipFlightPhysics.REENTRY_DURATION_TICKS, 0, 0
+			false, false, 0, 0, StarshipFlightPhysics.CRUISE_DURATION_TICKS, false, 0, StarshipFlightPhysics.REENTRY_DURATION_TICKS, 0, 0, 0
 		);
 	}
 

@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "#  ",
+    "## ",
+    "###"
+  ],
+  "key": {
+    "#": {
+      "item": "galacticpurpose:pelagic_bricks"
+    }
+  },
+  "result": {
+    "id": "galacticpurpose:pelagic_brick_stairs",
+    "count": 4
+  }
+}
