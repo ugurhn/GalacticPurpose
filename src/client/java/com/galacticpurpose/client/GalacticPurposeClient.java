@@ -107,6 +107,7 @@ public class GalacticPurposeClient implements ClientModInitializer {
 		BlockEntityRendererRegistry.register(ModBlockEntities.AETHER_REACTOR_CORE, AetherReactorBlockEntityRenderer::new);
 		BlockEntityRendererRegistry.register(ModBlockEntities.WORMHOLE_CORE, WormholeCoreBlockEntityRenderer::new);
 		BlockEntityRendererRegistry.register(ModBlockEntities.MAGNETOSPHERE_TOWER, com.galacticpurpose.client.render.MagnetosphereTowerRenderer::new);
+		BlockEntityRendererRegistry.register(ModBlockEntities.STARSHIP_WORKBENCH, com.galacticpurpose.client.render.ShipyardBlockEntityRenderer::new);
 		EntityRendererRegistry.register(ModEntities.SINGULARITY_COLLAPSE, SingularityCollapseRenderer::new);
 		EntityRendererRegistry.register(ModEntities.INTERSTELLAR_SHIP, InterstellarShipRenderer::new);
 		EntityRendererRegistry.register(ModEntities.STARSHIP_SEAT, StarshipSeatRenderer::new);

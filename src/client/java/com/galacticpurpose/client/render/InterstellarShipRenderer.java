@@ -527,4 +527,311 @@ public class InterstellarShipRenderer extends EntityRenderer<InterstellarShipEnt
 	public ResourceLocation getTextureLocation(InterstellarShipEntity entity) {
 		return TEX_HULL;
 	}
+
+	/**
+	 * Renders the full-size (16m) 4-stage progressive holographic & laser-welded Horizon Lander
+	 * directly on the 9x6x9 Shipyard pad so the transition into the spawned entity is 100% seamless!
+	 */
+	public static void renderConstructionSpectacle(
+		PoseStack poseStack,
+		MultiBufferSource buffers,
+		int packedLight,
+		float yaw,
+		float progress,
+		float animTime
+	) {
+		int fullBright = 0x00F000F0;
+		float clamped = Mth.clamp(progress, 0.0f, 1.0f);
+		float s1 = smoothStep(0.06f, 0.30f, clamped); // Landing gear + heatshield belly
+		float s2 = smoothStep(0.26f, 0.58f, clamped); // Composite main fuselage + nose cone
+		float s3 = smoothStep(0.54f, 0.84f, clamped); // Swept delta wings + thrusters + canopy
+		float s4 = smoothStep(0.80f, 0.98f, clamped); // Nav beacons + thruster test-ignition plumes
+		float holoAlpha = smoothStep(0.0f, 0.08f, clamped) * (1.0f - smoothStep(0.86f, 0.99f, clamped));
+
+		poseStack.pushPose();
+		poseStack.scale(SHIP_SCALE, SHIP_SCALE, SHIP_SCALE);
+		poseStack.mulPose(Axis.YP.rotationDegrees(-yaw));
+
+		// =========================================================================
+		// STAGE 1 (6%..30%): Landing Skids, Hydraulic Pistons & Thermal Heatshield
+		// =========================================================================
+		if (s1 > 0.01f) {
+			float weldHeat = 1.0f - s1;
+			int light = weldHeat > 0.15f ? fullBright : packedLight;
+
+			// Thermal carbon belly heatshield + nose shield sweeping upward into place
+			{
+				VertexConsumer vc = buffers.getBuffer(RenderType.entityCutoutNoCull(TEX_HEATSHIELD));
+				poseStack.pushPose();
+				poseStack.translate(0.0f, (1.0f - s1) * -0.25f, 0.0f);
+				PoseStack.Pose p = poseStack.last();
+				int r = Math.round(Mth.lerp(weldHeat, 210.0f, 255.0f));
+				int g = Math.round(Mth.lerp(weldHeat, 215.0f, 170.0f));
+				int b = Math.round(Mth.lerp(weldHeat, 222.0f, 90.0f));
+				drawTexturedBox(vc, p, -1.62f, 0.62f, -2.45f, 1.62f, 0.73f, 1.95f, light, r, g, b);
+				drawWedge(vc, p,
+					-1.52f, 0.62f, 1.95f, 1.52f, 0.73f,
+					-0.52f, 0.87f, 4.74f, 0.52f, 0.95f,
+					light, r, g, b);
+				poseStack.popPose();
+			}
+
+			// 4 Articulated Titanium Landing Gear Skids deploying downward to lock onto the deck
+			{
+				VertexConsumer vc = buffers.getBuffer(RenderType.entityCutoutNoCull(TEX_TITANIUM));
+				float dropY = 0.65f * s1;
+				float foldAngle = (1.0f - s1) * 58.0f;
+				float[][] legs = {
+					{-1.25f, 2.05f, -1.25f, 2.25f, -1.0f},
+					{1.25f, 2.05f, 1.25f, 2.25f, 1.0f},
+					{-2.25f, -1.60f, -2.45f, -1.85f, -1.0f},
+					{2.25f, -1.60f, 2.45f, -1.85f, 1.0f}
+				};
+				for (float[] leg : legs) {
+					poseStack.pushPose();
+					poseStack.translate(leg[0], 0.72f, leg[1]);
+					poseStack.mulPose(Axis.ZP.rotationDegrees(leg[4] * foldAngle));
+					PoseStack.Pose lp = poseStack.last();
+					drawTexturedBox(vc, lp, -0.12f, -dropY + 0.04f, -0.12f, 0.12f, 0.02f, 0.12f, light, 140, 150, 165);
+					drawTexturedBox(vc, lp, -0.07f * leg[4], -dropY * 0.65f, -0.07f, 0.18f * leg[4], -0.06f, 0.07f, light, 195, 165, 95);
+					drawTexturedBox(vc, lp, -0.34f, -dropY - 0.08f, -0.52f, 0.34f, -dropY + 0.04f, 0.52f, light, 195, 205, 220);
+					poseStack.popPose();
+				}
+			}
+		}
+
+		// =========================================================================
+		// STAGE 2 (26%..58%): White/Silver Composite Main Fuselage & Nose Cone
+		// =========================================================================
+		if (s2 > 0.01f) {
+			float weldHeat = 1.0f - s2;
+			int light = weldHeat > 0.12f ? fullBright : packedLight;
+			int r = Math.round(Mth.lerp(weldHeat, 232.0f, 165.0f));
+			int g = Math.round(Mth.lerp(weldHeat, 236.0f, 235.0f));
+			int b = Math.round(Mth.lerp(weldHeat, 242.0f, 255.0f));
+
+			poseStack.pushPose();
+			poseStack.translate(0.0f, 0.74f, 0.0f);
+			poseStack.scale(1.0f, Math.max(0.05f, s2), 1.0f);
+			poseStack.translate(0.0f, -0.74f, 0.0f);
+			{
+				VertexConsumer vc = buffers.getBuffer(RenderType.entityCutoutNoCull(TEX_HULL));
+				PoseStack.Pose p = poseStack.last();
+				drawTexturedBox(vc, p, -1.70f, 0.74f, -2.55f, 1.70f, 1.42f, 2.00f, light, r, g, b);
+				drawTexturedBox(vc, p, -1.62f, 1.42f, -2.25f, 1.62f, 1.96f, 1.55f, light, r, g, b);
+				drawTexturedBox(vc, p, -0.82f, 1.96f, -1.75f, 0.82f, 2.18f, 1.35f, light, r, g, b);
+				drawWedge(vc, p,
+					-1.65f, 0.74f, 2.00f, 1.65f, 1.42f,
+					-1.26f, 0.89f, 3.85f, 1.26f, 1.38f,
+					light, r, g, b);
+				drawWedge(vc, p,
+					-1.26f, 0.89f, 3.85f, 1.26f, 1.38f,
+					-0.55f, 0.97f, 4.78f, 0.55f, 1.18f,
+					light, r, g, b);
+				drawTexturedBox(vc, p, -1.55f, 1.42f, 1.45f, -1.25f, 2.16f, 2.05f, light, r, g, b);
+				drawTexturedBox(vc, p, 1.25f, 1.42f, 1.45f, 1.55f, 2.16f, 2.05f, light, r, g, b);
+				drawWedge(vc, p,
+					-2.35f, 0.78f, -2.15f, -1.70f, 1.26f,
+					-1.68f, 0.90f, 1.85f, -1.25f, 1.20f,
+					light, r, g, b);
+				drawWedge(vc, p,
+					1.70f, 0.78f, -2.15f, 2.35f, 1.26f,
+					1.25f, 0.90f, 1.85f, 1.68f, 1.20f,
+					light, r, g, b);
+				drawTexturedBox(vc, p, -0.32f, 1.98f, -2.42f, 0.32f, 2.30f, -1.25f, light, r, g, b);
+			}
+			{
+				VertexConsumer vc = buffers.getBuffer(RenderType.entityCutoutNoCull(TEX_HEATSHIELD));
+				drawTexturedBox(vc, poseStack.last(), -0.50f, 0.96f, 4.74f, 0.50f, 1.16f, 5.00f, light, 74, 78, 86);
+			}
+			poseStack.popPose();
+		}
+
+		// =========================================================================
+		// STAGE 3 (54%..84%): Delta Wings, Tail Fins, 4 Thruster Pods & Glass Canopy
+		// =========================================================================
+		float[] thrusterXs = {-2.55f, -1.05f, 1.05f, 2.55f};
+		if (s3 > 0.01f) {
+			float weldHeat = 1.0f - s3;
+			int light = weldHeat > 0.12f ? fullBright : packedLight;
+
+			// Wings extend smoothly outward from fuselage roots!
+			poseStack.pushPose();
+			poseStack.scale(Math.max(0.15f, s3), 1.0f, 1.0f);
+			{
+				VertexConsumer vc = buffers.getBuffer(RenderType.entityCutoutNoCull(TEX_RIBBED));
+				PoseStack.Pose p = poseStack.last();
+				drawWedge(vc, p,
+					-4.10f, 0.78f, -2.15f, -1.68f, 1.06f,
+					-2.35f, 0.86f, 0.85f, -1.35f, 1.04f,
+					light, 218, 222, 230);
+				drawWedge(vc, p,
+					1.68f, 0.78f, -2.15f, 4.10f, 1.06f,
+					1.35f, 0.86f, 0.85f, 2.35f, 1.04f,
+					light, 218, 222, 230);
+				emitQuadOutward(vc, p,
+					-3.55f, 1.04f, -2.15f, -3.55f, 1.04f, -0.95f,
+					-3.85f, 2.30f, -1.65f, -3.85f, 2.30f, -2.35f,
+					-0.95f, 0.25f, 0.0f, 2.0f, 1.5f, light, 222, 226, 234);
+				emitQuadOutward(vc, p,
+					-3.42f, 1.04f, -0.95f, -3.42f, 1.04f, -2.15f,
+					-3.72f, 2.30f, -2.35f, -3.72f, 2.30f, -1.65f,
+					0.95f, -0.25f, 0.0f, 2.0f, 1.5f, light, 200, 204, 214);
+				emitQuadOutward(vc, p,
+					3.55f, 1.04f, -0.95f, 3.55f, 1.04f, -2.15f,
+					3.85f, 2.30f, -2.35f, 3.85f, 2.30f, -1.65f,
+					0.95f, 0.25f, 0.0f, 2.0f, 1.5f, light, 222, 226, 234);
+				emitQuadOutward(vc, p,
+					3.42f, 1.04f, -2.15f, 3.42f, 1.04f, -0.95f,
+					3.72f, 2.30f, -1.65f, 3.72f, 2.30f, -2.35f,
+					-0.95f, -0.25f, 0.0f, 2.0f, 1.5f, light, 200, 204, 214);
+			}
+			poseStack.popPose();
+
+			// 4 Vectoring Aft Thruster Pods sliding cleanly into stern mounts
+			poseStack.pushPose();
+			poseStack.translate(0.0f, 0.0f, -(1.0f - s3) * 0.9f);
+			{
+				VertexConsumer vc = buffers.getBuffer(RenderType.entityCutoutNoCull(TEX_THRUSTER_SIDE));
+				PoseStack.Pose p = poseStack.last();
+				for (float tx : thrusterXs) {
+					drawTexturedBox(vc, p, tx - 0.56f, 0.66f, -3.02f, tx + 0.56f, 1.24f, -2.02f, light, 224, 228, 236);
+				}
+			}
+			{
+				VertexConsumer vc = buffers.getBuffer(RenderType.entityCutoutNoCull(TEX_THRUSTER_END));
+				PoseStack.Pose p = poseStack.last();
+				int nozzleLight = s4 > 0.05f ? fullBright : light;
+				for (float tx : thrusterXs) {
+					emitQuadOutwardFixedUv(vc, p,
+						tx - 0.52f, 0.68f, -3.03f,
+						tx + 0.52f, 0.68f, -3.03f,
+						tx + 0.52f, 1.22f, -3.03f,
+						tx - 0.52f, 1.22f, -3.03f,
+						0.0f, 0.0f, -1.0f,
+						0.04f, 0.04f, 0.96f, 0.96f,
+						nozzleLight, 255, 255, 255, 255);
+				}
+			}
+			poseStack.popPose();
+
+			// Panoramic Cyan Viewport Glass fading cleanly into the canopy frame
+			float glassProg = smoothStep(0.66f, 0.84f, clamped);
+			if (glassProg > 0.02f) {
+				int alpha = Math.round(215.0f * glassProg);
+				VertexConsumer vc = buffers.getBuffer(RenderType.entityTranslucent(TEX_GLASS));
+				PoseStack.Pose p = poseStack.last();
+				float glassTopY = 2.16f;
+				float glassTopZ = 1.55f;
+				emitQuadOutwardFixedUv(vc, p,
+					-1.24f, 1.44f, 3.16f, 1.24f, 1.44f, 3.16f,
+					1.24f, glassTopY, glassTopZ, -1.24f, glassTopY, glassTopZ,
+					0.0f, 0.48f, 0.88f, 0.02f, 0.02f, 2.98f, 0.98f,
+					fullBright, 205, 240, 255, alpha);
+				emitQuadOutwardFixedUv(vc, p,
+					1.24f, 1.44f, 3.16f, 1.24f, 1.44f, glassTopZ,
+					1.24f, glassTopY, glassTopZ, 1.24f, glassTopY, glassTopZ,
+					1.0f, 0.0f, 0.0f, 0.02f, 0.02f, 0.98f, 0.98f,
+					fullBright, 195, 232, 252, alpha);
+				emitQuadOutwardFixedUv(vc, p,
+					-1.24f, 1.44f, glassTopZ, -1.24f, 1.44f, 3.16f,
+					-1.24f, glassTopY, glassTopZ, -1.24f, glassTopY, glassTopZ,
+					-1.0f, 0.0f, 0.0f, 0.02f, 0.02f, 0.98f, 0.98f,
+					fullBright, 195, 232, 252, alpha);
+			}
+		}
+
+		// =========================================================================
+		// STAGE 4 (80%..100%): Navigation Beacons, Trim Glow & Thruster Test-Fire!
+		// =========================================================================
+		if (s4 > 0.02f) {
+			VertexConsumer vc = buffers.getBuffer(RenderType.entityCutoutNoCull(TEX_LIGHT));
+			PoseStack.Pose p = poseStack.last();
+			drawTexturedBox(vc, p, -1.26f, 1.42f, 3.16f, 1.26f, 1.48f, 3.22f, fullBright, 210, 245, 255);
+			drawTexturedBox(vc, p, -2.65f, 0.98f, -0.65f, -2.55f, 1.07f, 0.45f, fullBright, 210, 245, 255);
+			drawTexturedBox(vc, p, 2.55f, 0.98f, -0.65f, 2.65f, 1.07f, 0.45f, fullBright, 210, 245, 255);
+			drawTexturedBox(vc, p, -0.58f, 2.18f, -0.95f, 0.58f, 2.23f, 0.85f, fullBright, 185, 240, 255);
+			drawTexturedBox(vc, p, -4.16f, 0.86f, -2.05f, -3.96f, 1.02f, -1.72f, fullBright, 255, 36, 36);
+			drawTexturedBox(vc, p, 3.96f, 0.86f, -2.05f, 4.16f, 1.02f, -1.72f, fullBright, 36, 255, 84);
+
+			// Dramatic test-ignition thruster plasma plumes!
+			VertexConsumer glowVc = buffers.getBuffer(SphereMeshHelper.ENERGY_GLOW);
+			Matrix4f mat = poseStack.last().pose();
+			float flicker = 0.85f + 0.25f * Mth.sin(animTime * 28.0f);
+			float plumeLen = 2.4f * s4 * flicker;
+			int alpha = Math.round(210.0f * s4);
+			for (float tx : thrusterXs) {
+				drawLeanPlume(glowVc, mat, tx, 0.95f, -3.05f, plumeLen, 0.40f, 110, 225, 255, alpha);
+				drawLeanPlume(glowVc, mat, tx, 0.95f, -3.05f, plumeLen * 0.58f, 0.20f, 255, 248, 225, Math.min(245, alpha + 30));
+			}
+		}
+
+		// =========================================================================
+		// HOLOGRAPHIC BLUEPRINT SHELL & SCANLINE ENVELOPE (0%..98%)
+		// =========================================================================
+		if (holoAlpha > 0.01f) {
+			VertexConsumer glowVc = buffers.getBuffer(SphereMeshHelper.ENERGY_GLOW);
+			Matrix4f mat = poseStack.last().pose();
+			float pulse = 0.78f + 0.22f * Mth.sin(animTime * 9.0f);
+			int aShell = Math.round(52.0f * holoAlpha * pulse);
+			int aEdge = Math.round(135.0f * holoAlpha * pulse);
+
+			// Translucent cyan holographic fuselage, nose & delta wing blueprint shells
+			drawGlowBox(glowVc, mat, -1.74f, 0.70f, -2.58f, 1.74f, 2.22f, 2.05f, 56, 210, 255, aShell);
+			drawGlowBox(glowVc, mat, -1.28f, 0.86f, 2.05f, 1.28f, 1.44f, 4.82f, 56, 210, 255, aShell);
+			drawGlowBox(glowVc, mat, -4.14f, 0.76f, -2.20f, -1.66f, 1.12f, 0.88f, 56, 210, 255, aShell);
+			drawGlowBox(glowVc, mat, 1.66f, 0.76f, -2.20f, 4.14f, 1.12f, 0.88f, 56, 210, 255, aShell);
+
+			// Rising holographic laser scan plane slicing upward through the ship's exact silhouette!
+			float scanY = 0.45f + clamped * 2.15f;
+			drawGlowBox(glowVc, mat, -4.25f, scanY - 0.03f, -3.15f, 4.25f, scanY + 0.03f, 5.05f, 95, 245, 255, aEdge);
+		}
+
+		poseStack.popPose();
+	}
+
+	private static float smoothStep(float edge0, float edge1, float x) {
+		float t = Mth.clamp((x - edge0) / Math.max(0.0001f, edge1 - edge0), 0.0f, 1.0f);
+		return t * t * (3.0f - 2.0f * t);
+	}
+
+	private static void drawGlowBox(
+		VertexConsumer vc, Matrix4f mat,
+		float x0, float y0, float z0, float x1, float y1, float z1,
+		int r, int g, int b, int a
+	) {
+		if (a <= 1) return;
+		// Top & bottom
+		vc.addVertex(mat, x0, y1, z0).setColor(r, g, b, a);
+		vc.addVertex(mat, x0, y1, z1).setColor(r, g, b, a);
+		vc.addVertex(mat, x1, y1, z1).setColor(r, g, b, a);
+		vc.addVertex(mat, x1, y1, z0).setColor(r, g, b, a);
+
+		vc.addVertex(mat, x0, y0, z1).setColor(r, g, b, a);
+		vc.addVertex(mat, x0, y0, z0).setColor(r, g, b, a);
+		vc.addVertex(mat, x1, y0, z0).setColor(r, g, b, a);
+		vc.addVertex(mat, x1, y0, z1).setColor(r, g, b, a);
+
+		// Front & back
+		vc.addVertex(mat, x0, y0, z1).setColor(r, g, b, a);
+		vc.addVertex(mat, x1, y0, z1).setColor(r, g, b, a);
+		vc.addVertex(mat, x1, y1, z1).setColor(r, g, b, a);
+		vc.addVertex(mat, x0, y1, z1).setColor(r, g, b, a);
+
+		vc.addVertex(mat, x1, y0, z0).setColor(r, g, b, a);
+		vc.addVertex(mat, x0, y0, z0).setColor(r, g, b, a);
+		vc.addVertex(mat, x0, y1, z0).setColor(r, g, b, a);
+		vc.addVertex(mat, x1, y1, z0).setColor(r, g, b, a);
+
+		// Left & right
+		vc.addVertex(mat, x1, y0, z1).setColor(r, g, b, a);
+		vc.addVertex(mat, x1, y0, z0).setColor(r, g, b, a);
+		vc.addVertex(mat, x1, y1, z0).setColor(r, g, b, a);
+		vc.addVertex(mat, x1, y1, z1).setColor(r, g, b, a);
+
+		vc.addVertex(mat, x0, y0, z0).setColor(r, g, b, a);
+		vc.addVertex(mat, x0, y0, z1).setColor(r, g, b, a);
+		vc.addVertex(mat, x0, y1, z1).setColor(r, g, b, a);
+		vc.addVertex(mat, x0, y1, z0).setColor(r, g, b, a);
+	}
 }

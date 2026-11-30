@@ -38,6 +38,19 @@ public class ShipAssemblyPadBlock extends Block {
 		ItemStack stack, BlockState state, Level level, BlockPos pos,
 		Player player, InteractionHand hand, BlockHitResult hit
 	) {
+		if (stack.is(ModItems.STRUCTURE_ASSEMBLER)) {
+			BlockPos consolePos = com.galacticpurpose.power.PowerMultiblockValidator.findShipyardConsole(level, pos);
+			if (consolePos != null) {
+				if (!level.isClientSide && level instanceof ServerLevel sl) {
+					Direction facing = level.getBlockState(consolePos).getValue(StarshipWorkbenchBlock.FACING);
+					com.galacticpurpose.item.StructureAssemblerItem.assembleShipyard(level, consolePos, facing, player);
+					if (level.getBlockEntity(consolePos) instanceof StarshipWorkbenchBlockEntity be) {
+						be.checkAndRefreshStatus(sl);
+					}
+				}
+				return ItemInteractionResult.sidedSuccess(level.isClientSide);
+			}
+		}
 		if (!stack.is(ModItems.STARSHIP_BLUEPRINT)) {
 			return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
 		}
@@ -120,9 +133,17 @@ public class ShipAssemblyPadBlock extends Block {
 
 	@Override
 	protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
-		if (!level.isClientSide) {
+		if (!level.isClientSide && level instanceof ServerLevel sl) {
+			BlockPos consolePos = com.galacticpurpose.power.PowerMultiblockValidator.findShipyardConsole(level, pos);
+			if (consolePos != null
+				&& level.getBlockEntity(consolePos) instanceof StarshipWorkbenchBlockEntity be
+				&& player instanceof net.minecraft.server.level.ServerPlayer sp) {
+				be.checkAndRefreshStatus(sl);
+				sp.openMenu(be);
+				return InteractionResult.SUCCESS;
+			}
 			player.displayClientMessage(
-				Component.translatable("message.galacticpurpose.ship_pad_hint").withStyle(ChatFormatting.GRAY),
+				Component.translatable("message.galacticpurpose.ship_pad_hint").withStyle(ChatFormatting.AQUA),
 				false
 			);
 		}

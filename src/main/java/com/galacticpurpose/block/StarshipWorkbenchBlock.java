@@ -93,7 +93,9 @@ public class StarshipWorkbenchBlock extends BaseEntityBlock {
 
 	@Override
 	public <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level level, BlockState state, BlockEntityType<T> type) {
-		return level.isClientSide ? null : createTickerHelper(type, ModBlockEntities.STARSHIP_WORKBENCH, StarshipWorkbenchBlockEntity::serverTick);
+		return level.isClientSide
+			? createTickerHelper(type, ModBlockEntities.STARSHIP_WORKBENCH, StarshipWorkbenchBlockEntity::clientTick)
+			: createTickerHelper(type, ModBlockEntities.STARSHIP_WORKBENCH, StarshipWorkbenchBlockEntity::serverTick);
 	}
 
 	@Override
@@ -102,12 +104,11 @@ public class StarshipWorkbenchBlock extends BaseEntityBlock {
 	) {
 		if (stack.is(ModItems.STRUCTURE_ASSEMBLER)) {
 			if (!level.isClientSide) {
-				StructureAssemblerItem.assemblePowerMultiblock(
+				StructureAssemblerItem.assembleShipyard(
 					level,
 					pos,
-					player,
-					PowerMultiblockValidator.buildShipyardLayout(state.getValue(FACING)),
-					"block.galacticpurpose.starship_workbench"
+					state.getValue(FACING),
+					player
 				);
 				if (level instanceof ServerLevel sl && level.getBlockEntity(pos) instanceof StarshipWorkbenchBlockEntity be) {
 					be.checkAndRefreshStatus(sl);
@@ -129,11 +130,12 @@ public class StarshipWorkbenchBlock extends BaseEntityBlock {
 				PowerMultiblockValidator.ValidationResult check =
 					PowerMultiblockValidator.validateShipyard(level, pos, state.getValue(FACING));
 				BlockPos off = check.missingOffset();
+				BlockPos absPos = pos.offset(off);
 				player.displayClientMessage(
 					Component.translatable(
 						"message.galacticpurpose.multiblock_incomplete",
 						Component.translatable(check.expectedBlockKey()),
-						off.getX(), off.getY(), off.getZ()
+						absPos.getX(), absPos.getY(), absPos.getZ()
 					).withStyle(ChatFormatting.YELLOW),
 					false
 				);

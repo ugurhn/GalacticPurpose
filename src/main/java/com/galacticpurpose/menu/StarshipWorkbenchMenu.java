@@ -150,6 +150,10 @@ public class StarshipWorkbenchMenu extends AbstractContainerMenu {
 		return this.data.get(4);
 	}
 
+	public StarshipWorkbenchBlockEntity blockEntity() {
+		return this.blockEntity;
+	}
+
 	public boolean isBayOccupied() {
 		return this.data.get(5) != 0;
 	}

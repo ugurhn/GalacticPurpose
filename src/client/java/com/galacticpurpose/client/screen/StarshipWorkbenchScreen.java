@@ -2,10 +2,12 @@ package com.galacticpurpose.client.screen;
 
 import com.galacticpurpose.block.StarshipWorkbenchBlockEntity;
 import com.galacticpurpose.menu.StarshipWorkbenchMenu;
+import com.galacticpurpose.registry.ModItems;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.player.Inventory;
@@ -17,8 +19,9 @@ import java.util.List;
 /**
  * 9x6x9 Multiblock Starship Shipyard Console Screen displaying:
  * - Left: Horizon Lander blueprint silhouette + 8 ghost module slots
- * - Right: 9x6x9 Shipyard multiblock status, RF Capacitor bar + Cell intake slot,
- *          clickable Assemble Starship trigger button, and live 5-second laser welding bar!
+ * - Right: 9x6x9 Shipyard multiblock status (with exact missing block/coordinate diagnostics!),
+ *          RF Capacitor bar + Power Cell intake slot, and Assemble Starship trigger button
+ *          that auto-closes the console so you can watch the full 3D laser-welding spectacle!
  */
 public class StarshipWorkbenchScreen extends AbstractContainerScreen<StarshipWorkbenchMenu> {
 	private Button assembleButton;
@@ -39,9 +42,14 @@ public class StarshipWorkbenchScreen extends AbstractContainerScreen<StarshipWor
 		this.assembleButton = this.addRenderableWidget(
 			Button.builder(Component.translatable("gui.galacticpurpose.shipyard_assemble_btn"), btn -> {
 				if (this.minecraft != null && this.minecraft.gameMode != null) {
+					boolean willStart = this.menu.canStartFabrication(this.minecraft.player);
 					this.minecraft.gameMode.handleInventoryButtonClick(
 						this.menu.containerId, StarshipWorkbenchMenu.BTN_START_FABRICATION
 					);
+					// Step back automatically so the player watches the 8-second 3D laser welding spectacle unobstructed!
+					if (willStart) {
+						this.onClose();
+					}
 				}
 			}).bounds(this.leftPos + 114, this.topPos + 88, 86, 20).build()
 		);
@@ -77,6 +85,7 @@ public class StarshipWorkbenchScreen extends AbstractContainerScreen<StarshipWor
 		int y = this.topPos;
 		boolean valid = this.menu.isMultiblockValid();
 		boolean fab = this.menu.isFabricating();
+		boolean creative = this.minecraft != null && this.minecraft.player != null && this.minecraft.player.isCreative();
 
 		g.fill(x, y, x + this.imageWidth, y + this.imageHeight, 0xFF0A101E);
 		g.renderOutline(x, y, this.imageWidth, this.imageHeight, valid ? 0xFF38BDF8 : 0xFFF59E0B);
@@ -116,16 +125,20 @@ public class StarshipWorkbenchScreen extends AbstractContainerScreen<StarshipWor
 		// Right-side Shipyard Control Panel divider
 		g.fill(x + 111, y + 18, x + 112, y + 112, 0xFF1E3A5F);
 
-		// Power Cell Intake Slot (174, 22)
+		// Power Cell Intake Slot (174, 22) with subtle ghost battery icon when empty
 		drawSlot(g, x + 173, y + 21);
+		if (this.menu.getSlot(StarshipWorkbenchMenu.POWER_SLOT_INDEX).getItem().isEmpty()) {
+			g.renderFakeItem(new ItemStack(ModItems.LEAD_ENERGY_CELL), x + 174, y + 22);
+			g.fill(x + 174, y + 22, x + 190, y + 38, 0xA8101828);
+		}
 
-		// RF Capacitor Bar (54px wide beside cell slot)
+		// RF Capacitor Bar (52px wide beside cell slot)
 		int barX = x + 115;
 		int barY = y + 32;
 		int barW = 52;
 		int barH = 7;
-		float energyRatio = Mth.clamp(this.menu.energyK() / (float) this.menu.capacityK(), 0.0f, 1.0f);
-		boolean enoughRf = this.menu.energyK() * 1_000L >= StarshipWorkbenchBlockEntity.FABRICATION_RF_COST;
+		float energyRatio = creative ? 1.0f : Mth.clamp(this.menu.energyK() / (float) this.menu.capacityK(), 0.0f, 1.0f);
+		boolean enoughRf = creative || this.menu.energyK() * 1_000L >= StarshipWorkbenchBlockEntity.FABRICATION_RF_COST;
 		g.fill(barX, barY, barX + barW, barY + barH, 0xFF152035);
 		g.fill(barX, barY, barX + Math.round(barW * energyRatio), barY + barH, enoughRf ? 0xFF22C55E : 0xFFF59E0B);
 		g.renderOutline(barX, barY, barW, barH, 0xFF334155);
@@ -154,13 +167,24 @@ public class StarshipWorkbenchScreen extends AbstractContainerScreen<StarshipWor
 		g.drawString(this.font, this.title, this.titleLabelX, this.titleLabelY, 0xFFFACC15, false);
 		g.drawString(this.font, this.playerInventoryTitle, this.inventoryLabelX, this.inventoryLabelY, 0xFF94A3B8, false);
 
-		String rfLabel = this.menu.energyK() + "k / 100k";
-		boolean enoughRf = this.menu.energyK() * 1_000L >= StarshipWorkbenchBlockEntity.FABRICATION_RF_COST;
-		g.drawString(this.font, rfLabel, 115, 21, enoughRf ? 0xFF4ADE80 : 0xFFFACC15, false);
+		boolean creative = this.minecraft != null && this.minecraft.player != null && this.minecraft.player.isCreative();
+		if (creative) {
+			g.drawString(this.font, Component.translatable("gui.galacticpurpose.shipyard_rf_creative"), 115, 21, 0xFF4ADE80, false);
+		} else {
+			String rfLabel = this.menu.energyK() + "k / 100k";
+			boolean enoughRf = this.menu.energyK() * 1_000L >= StarshipWorkbenchBlockEntity.FABRICATION_RF_COST;
+			g.drawString(this.font, rfLabel, 115, 21, enoughRf ? 0xFF4ADE80 : 0xFFFACC15, false);
+		}
 
 		if (!this.menu.isMultiblockValid()) {
-			g.drawString(this.font, Component.translatable("gui.galacticpurpose.shipyard_status_incomplete"), 115, 48, 0xFFEF4444, false);
-			g.drawString(this.font, Component.translatable("gui.galacticpurpose.shipyard_wand_hint"), 115, 59, 0xFFFACC15, false);
+			g.drawString(this.font, Component.translatable("gui.galacticpurpose.shipyard_status_incomplete"), 115, 46, 0xFFEF4444, false);
+			g.drawString(this.font, Component.translatable("gui.galacticpurpose.shipyard_wand_hint"), 115, 57, 0xFFFACC15, false);
+			StarshipWorkbenchBlockEntity be = this.menu.blockEntity();
+			if (be != null && !be.missingBlockKey().isEmpty()) {
+				BlockPos abs = be.getBlockPos().offset(be.missingOffset());
+				String coord = abs.getX() + "," + abs.getY() + "," + abs.getZ();
+				g.drawString(this.font, coord, 115, 68, 0xFFF87171, false);
+			}
 		} else if (this.menu.isBayOccupied()) {
 			g.drawString(this.font, Component.translatable("gui.galacticpurpose.shipyard_status_ready"), 115, 48, 0xFF4ADE80, false);
 			g.drawString(this.font, Component.translatable("gui.galacticpurpose.shipyard_service_active"), 115, 59, 0xFF38BDF8, false);
@@ -192,6 +216,32 @@ public class StarshipWorkbenchScreen extends AbstractContainerScreen<StarshipWor
 				g.renderComponentTooltip(this.font, List.of(
 					reqItem.getDescription().copy().withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD),
 					Component.literal("x" + reqCount).withStyle(ChatFormatting.YELLOW)
+				), mouseX, mouseY);
+				return;
+			}
+		}
+		// Power Cell slot hover tooltip when empty
+		if (mouseX >= x + 173 && mouseX <= x + 191 && mouseY >= y + 21 && mouseY <= y + 39
+			&& this.menu.getSlot(StarshipWorkbenchMenu.POWER_SLOT_INDEX).getItem().isEmpty()) {
+			g.renderComponentTooltip(this.font, List.of(
+				Component.translatable("tooltip.galacticpurpose.shipyard_power_slot").withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD),
+				Component.translatable("tooltip.galacticpurpose.shipyard_power_slot_sub").withStyle(ChatFormatting.GRAY)
+			), mouseX, mouseY);
+			return;
+		}
+		// Exact missing block tooltip when hovering the incomplete status area
+		if (!this.menu.isMultiblockValid()
+			&& mouseX >= x + 113 && mouseX <= x + 202 && mouseY >= y + 44 && mouseY <= y + 82) {
+			StarshipWorkbenchBlockEntity be = this.menu.blockEntity();
+			if (be != null && !be.missingBlockKey().isEmpty()) {
+				BlockPos abs = be.getBlockPos().offset(be.missingOffset());
+				g.renderComponentTooltip(this.font, List.of(
+					Component.translatable(
+						"gui.galacticpurpose.shipyard_missing_block",
+						Component.translatable(be.missingBlockKey())
+					).withStyle(ChatFormatting.RED, ChatFormatting.BOLD),
+					Component.literal("XYZ: " + abs.getX() + ", " + abs.getY() + ", " + abs.getZ()).withStyle(ChatFormatting.YELLOW),
+					Component.translatable("gui.galacticpurpose.shipyard_wand_hint").withStyle(ChatFormatting.AQUA)
 				), mouseX, mouseY);
 				return;
 			}

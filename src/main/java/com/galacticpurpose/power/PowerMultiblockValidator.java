@@ -224,21 +224,29 @@ public final class PowerMultiblockValidator {
 		return validateLayout(level, consolePos, buildShipyardLayout(consoleFacing));
 	}
 
-	public static boolean isPartOfValidShipyard(Level level, BlockPos padCenterPos) {
+	public static BlockPos findShipyardConsole(Level level, BlockPos padCenterPos) {
 		if (level == null || padCenterPos == null) {
-			return false;
+			return null;
 		}
 		for (Direction dir : Direction.Plane.HORIZONTAL) {
 			BlockPos consolePos = padCenterPos.relative(dir, 4);
 			BlockState st = level.getBlockState(consolePos);
 			if (st.is(ModBlocks.STARSHIP_WORKBENCH)
 				&& st.hasProperty(com.galacticpurpose.block.StarshipWorkbenchBlock.FACING)
-				&& st.getValue(com.galacticpurpose.block.StarshipWorkbenchBlock.FACING) == dir
-				&& validateShipyard(level, consolePos, dir).valid()) {
-				return true;
+				&& st.getValue(com.galacticpurpose.block.StarshipWorkbenchBlock.FACING) == dir) {
+				return consolePos;
 			}
 		}
-		return false;
+		return null;
+	}
+
+	public static boolean isPartOfValidShipyard(Level level, BlockPos padCenterPos) {
+		BlockPos consolePos = findShipyardConsole(level, padCenterPos);
+		if (consolePos == null) {
+			return false;
+		}
+		Direction dir = level.getBlockState(consolePos).getValue(com.galacticpurpose.block.StarshipWorkbenchBlock.FACING);
+		return validateShipyard(level, consolePos, dir).valid();
 	}
 
 	public static void buildShipyard(Level level, BlockPos consolePos, Direction consoleFacing) {

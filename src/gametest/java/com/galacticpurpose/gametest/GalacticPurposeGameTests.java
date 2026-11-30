@@ -2254,20 +2254,34 @@ public class GalacticPurposeGameTests implements FabricGameTest {
 			ModBlocks.STARSHIP_WORKBENCH.defaultBlockState().setValue(com.galacticpurpose.block.StarshipWorkbenchBlock.FACING, facing),
 			Block.UPDATE_ALL
 		);
+		// Place natural terrain obstruction (dirt + leaves) inside the 9x6x9 footprint to prove 1-click Creative assembly clears it!
+		level.setBlock(consolePos.offset(-4, 0, -4), Blocks.DIRT.defaultBlockState(), Block.UPDATE_ALL);
+		level.setBlock(consolePos.offset(0, 2, -4), Blocks.OAK_LEAVES.defaultBlockState(), Block.UPDATE_ALL);
 		Player creative = helper.makeMockPlayer(GameType.CREATIVE);
-		var shipyardLayout = com.galacticpurpose.power.PowerMultiblockValidator.buildShipyardLayout(facing);
-		for (int click = 0; click < 8; click++) {
-			com.galacticpurpose.item.StructureAssemblerItem.assemblePowerMultiblock(
-				level, consolePos, creative, shipyardLayout, "block.galacticpurpose.starship_workbench"
-			);
-		}
+		com.galacticpurpose.item.StructureAssemblerItem.assembleShipyard(level, consolePos, facing, creative);
 		var shipyardCheck = com.galacticpurpose.power.PowerMultiblockValidator.validateShipyard(level, consolePos, facing);
 		helper.assertTrue(shipyardCheck.valid(),
-			"Structure Assembler must build a valid 9x6x9 Starship Shipyard, missing=" + shipyardCheck.expectedBlockKey());
+			"1-click Structure Assembler must clear foliage/terrain in Creative and build a valid 9x6x9 Shipyard, missing=" + shipyardCheck.expectedBlockKey());
 
 		com.galacticpurpose.block.StarshipWorkbenchBlockEntity shipyardBe =
 			(com.galacticpurpose.block.StarshipWorkbenchBlockEntity) level.getBlockEntity(consolePos);
 		helper.assertTrue(shipyardBe != null, "Starship Workbench must have StarshipWorkbenchBlockEntity");
+		// Verify Shipyard Perimeter Rim Power Conduction (cable touching outer side rim feeds the console!)
+		BlockPos rimCablePos = consolePos.offset(-5, 0, -4);
+		level.setBlock(rimCablePos, ModBlocks.FLUX_CABLE.defaultBlockState(), Block.UPDATE_ALL);
+		var rimCable = (com.galacticpurpose.block.FluxCableBlockEntity) level.getBlockEntity(rimCablePos);
+		helper.assertTrue(rimCable != null, "Perimeter Flux Cable must exist");
+		try (var tx = net.fabricmc.fabric.api.transfer.v1.transaction.Transaction.openOuter()) {
+			rimCable.energyStorage().insert(12_000L, tx);
+			tx.commit();
+		}
+		for (int t = 0; t < 4; t++) {
+			com.galacticpurpose.block.StarshipWorkbenchBlockEntity.serverTick(level, consolePos, level.getBlockState(consolePos), shipyardBe);
+		}
+		helper.assertTrue(shipyardBe.storedEnergy() > 0L,
+			"Flux Cable touching the 9x9 Shipyard rim must feed RF directly into the Shipyard Console!");
+		level.setBlock(rimCablePos, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
+
 		shipyardBe.addEnergyForTesting(180_000L);
 		shipyardBe.setItem(0, new ItemStack(ModBlocks.REINFORCED_VIEWPORT_GLASS, 2));
 		shipyardBe.setItem(1, new ItemStack(ModBlocks.STARSHIP_HULL_PLATING, 8));

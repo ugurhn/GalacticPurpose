@@ -102,6 +102,48 @@ public class StructureAssemblerItem extends Item {
 		return InteractionResult.PASS;
 	}
 
+	public static boolean assembleShipyard(
+		Level level,
+		BlockPos consolePos,
+		net.minecraft.core.Direction consoleFacing,
+		Player player
+	) {
+		boolean creative = player != null && player.isCreative();
+		net.minecraft.core.Direction facing = (consoleFacing != null && consoleFacing.getAxis().isHorizontal())
+			? consoleFacing
+			: net.minecraft.core.Direction.NORTH;
+		net.minecraft.core.Direction back = facing.getOpposite();
+		net.minecraft.core.Direction right = facing.getClockWise();
+		// Clear replaceable foliage (and obstructing terrain in Creative) inside the 7x5x7 open hangar bay
+		for (int depth = 1; depth <= 7; depth++) {
+			for (int side = -3; side <= 3; side++) {
+				int dx = back.getStepX() * depth + right.getStepX() * side;
+				int dz = back.getStepZ() * depth + right.getStepZ() * side;
+				for (int dy = 1; dy <= 5; dy++) {
+					BlockPos p = consolePos.offset(dx, dy, dz);
+					BlockState cur = level.getBlockState(p);
+					if (!cur.isAir() && (cur.canBeReplaced() || (creative && isCreativeClearable(level, p, cur)))) {
+						level.setBlock(p, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
+					}
+				}
+			}
+		}
+		return assemblePowerMultiblock(
+			level,
+			consolePos,
+			player,
+			com.galacticpurpose.power.PowerMultiblockValidator.buildShipyardLayout(facing),
+			"block.galacticpurpose.starship_workbench"
+		);
+	}
+
+	private static boolean isCreativeClearable(Level level, BlockPos pos, BlockState state) {
+		if (state.getDestroySpeed(level, pos) < 0.0f) {
+			return false; // Never overwrite bedrock / unbreakable blocks
+		}
+		return level.getBlockEntity(pos) == null; // Preserve existing machines/chests/controllers
+	}
+
 	public static boolean assemblePowerMultiblock(
 		Level level,
 		BlockPos corePos,
@@ -111,7 +153,7 @@ public class StructureAssemblerItem extends Item {
 	) {
 		int satisfied = 0;
 		int placed = 0;
-		int maxBatch = 36;
+		int maxBatch = 128;
 		int obstructions = 0;
 		BlockPos firstObsPos = null;
 		Block firstObsBlock = null;
@@ -125,7 +167,8 @@ public class StructureAssemblerItem extends Item {
 				satisfied++;
 				continue;
 			}
-			if (!cur.isAir() && !cur.canBeReplaced()) {
+			boolean obstructed = !cur.isAir() && !cur.canBeReplaced();
+			if (obstructed && !(creative && isCreativeClearable(level, targetPos, cur))) {
 				obstructions++;
 				if (firstObsPos == null) {
 					firstObsPos = targetPos;
