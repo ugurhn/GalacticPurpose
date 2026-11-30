@@ -1,49 +1,87 @@
-# Galactic Purpose (`0.1.0-alpha.1` — Erken Geliştirme / WIP)
+# Galactic Purpose (`0.1.0-alpha.1` — Early Alpha / WIP)
 
-> **⚠️ UYARI / WORK-IN-PROGRESS NOTICE**
+> **⚠️ WORK-IN-PROGRESS NOTICE**
 >
-> **TR:** Bu proje **henüz tamamlanmamıştır (erken alfa / prototip aşamasındadır)** ve son kullanıcı için nihai bir sürüm değildir. Mekanikler, denge değerleri, modeller, dokular, ses miksajı ve performans optimizasyonları aktif olarak geliştirilmektedir. Hata (bug) veya eksikliklerle karşılaşabilirsiniz; şu an yalnızca **erken test ve geri bildirim** amacıyla paylaşılmaktadır.
->
-> **EN:** This project is an **early work-in-progress (`0.1.0-alpha.1`) prototype**. It is **not finished or production-ready**—gameplay systems, assets, textures, audio balance, and UI are under active development and shared primarily for friend playtesting and feedback.
+> This project is an **early work-in-progress (`0.1.0-alpha.1`) prototype**. Gameplay balance, visuals, textures, audio mixing, and UI are under active development and shared primarily for early playtesting and feedback.
 
-> **🪐 GALACTICRAFT 5 (GC5) UYUMLULUK NOTU / GC5 COMPATIBILITY ROADMAP**
+> **🪐 GALACTICRAFT 5 (GC5) COMPATIBILITY ROADMAP**
 >
-> **TR:** Galacticraft 5 (GC5) çıkana kadar Galactic Purpose, sıfır dış mod bağımlılığıyla **kendi yerleşik Mars boyutunu ve gezegensel dünyalaştırma sistemini** içerir. Galacticraft 5 yayınlandığında mod, **GC5 ile tam uyumlu** hâle getirilecektir.
->
-> **EN:** Until Galacticraft 5 (GC5) is released, Galactic Purpose runs completely standalone (zero external mod dependencies) and includes its own **built-in Mars dimension and planetary terraforming system**. Once Galacticraft 5 launches, Galactic Purpose will be updated for **full GC5 compatibility**.
+> Until **Galacticraft 5 (GC5)** releases for Minecraft `1.21.1`, **Galactic Purpose** ships completely standalone with its own **built-in Mars dimension and planetary terraforming system**. Once Galacticraft 5 is released, Galactic Purpose will be updated for **full GC5 compatibility**.
 
 ---
 
-## Temel Özellikler / Highlights (WIP)
-- **9×6×9 Çok Bloklu Gemi Tersanesi (`Starship Shipyard`):** Tek blok tezgâh yerine 4 köşe vinçli, lazer kaynak köprülü 9×6×9 tersane (Yapı Birleştirici asası ile kurulabilir); 8 gemi modülü + `100k RF` ile 5 saniyelik kaynak animasyonuyla gemiyi doğrudan pistte inşa eder ve park eden gemilerin gövdesini otomatik onarıp RF şarj eder.
-- **Fiziksel 3B Horizon Lander Uzay Aracı:** Gerçek yerçekimi, atmosfer/vakum dinamiği, `0–100%` kademeli gaz, VTOL (`81°`) ↔ Jet (`0°`) vektör iticiler, `+9°` ağırlık merkezi dengeli **Hover Modu (`[R]`)**, kanat yatırarak kavisli dönüş, yakıt akışı, gövde hasarı/onarımı ve havada tek tuşla en müsait düzlüğe **Oto-İniş (`[G]`)**.
-- **Çok Oyunculu (Co-op) & Filo Desteği:** Tek gemide **4 oyuncuya kadar** ortak yolculuk ve aynı `orbital_transit` kabininde birlikte geçiş, **Dünya/Sunucu Ortak Görev İlerlemesi**, 2+ gemi için en az 26 blok mesafeli **çakışmasız iniş** ve **kalkış noktasına dönüş hafızası**.
-- **3 Kademeli Astronot Keşif Çantası (`[B]`):** 27 / 45 / 54 slotluk yükseltilebilir uzay çantaları (yükseltmede eşyalar korunur; Tier 2 ve 3 içindeki pillerden zırh kalkanını otomatik besler, Tier 3 lav/ateş korumalıdır).
-- **Güneş Çöküşü, Mars Dünyalaştırma & 6 Sektörlü Manyetosfer:** Dünya güneş istikrarsızlığı fazları, 3 evreli canlı Mars dünyalaştırma (eriyen kutup buzları, okyanuslar, biyosfer florası), Kızıl Dev CME fırtınaları, kurşun beton sığınak sızıntı kontrolü ve 6 sektörlü Manyetosfer Kule ağı.
-- **4 Ötegezegen, 7×7×7 Aether Reaktörü & Yıldız Mühendisliği Finali:** `Hephaestus-IV`, `Pelagia-9`, `Nyx-0`, `Sanctuary`, Erebus Kara Deliği gelgit yerçekimi, Yapı Birleştirici asası uyumlu 7×7×7 Aether Reaktörü, ölen Kızıl Dev Güneşi solucan deliğiyle yutma, yeni yıldız ateşleme ve Dünya'yı yeniden yeşertme finali.
+## 📦 Requirements & Dependencies
+
+Galactic Purpose has **no third-party library or content mod dependencies** beyond standard Fabric:
+
+| Dependency | Status | Notes |
+| --- | --- | --- |
+| **Minecraft `1.21.1`** | Required | Target game version |
+| **Java `21+`** | Required | Standard Minecraft 1.21 runtime |
+| **Fabric Loader `0.20.1+`** | Required | [fabricmc.net](https://fabricmc.net/) |
+| **Fabric API** (`0.116.17+1.21.1`+) | Required | Download from [Modrinth](https://modrinth.com/mod/fabric-api) or [CurseForge](https://www.curseforge.com/minecraft/mc-mods/fabric-api) |
+| **TeamReborn Energy `4.1.0`** | **Bundled** | Embedded directly inside the mod `.jar` — no separate download needed |
 
 ---
 
-## 🎮 Oyun İçi Test Komutları / In-Game Test Commands
+## ⭐ Recommended Companion Mods (Optional)
 
-> Komutları sohbette çalıştırabilmek için dünyada Hileler / OP (`permission level 2`) açık olmalıdır.
+While not required, installing these quality-of-life mods makes crafting, navigation, and performance much smoother on `1.21.1` (Fabric):
 
-### 1. En Hızlı Tersane, Reaktör ve Solucan Deliği Kurulumları
+| Mod | Purpose |
+| --- | --- |
+| **REI (Roughly Enough Items)** / **EMI** / **JEI** | Browse all custom crafting recipes, fuel tiers, armor sets, backpacks, and multiblock components in-game |
+| **Sodium** + **Lithium** + **FerriteCore** | High FPS and lower RAM usage during live Mars terraforming, colossal wormholes, and multi-dimension flights |
+| **Jade** (or **WTHIT**) | View block names, machine status, and energy levels directly in your HUD |
+| **Xaero's Minimap** + **Xaero's World Map** | Track your Shipyard, Wormhole Observatory, exoplanet landmarks, and the 6 Mars Magnetosphere Spire sectors |
+| **Mod Menu** | Easily inspect installed mods and descriptions from the title screen |
+
+*(Optional: If you prefer external storage mods alongside Galactic Purpose's built-in 3-tier Expedition Backpacks, mods like **Traveler's Backpack** or **Sophisticated Backpacks** work cleanly side-by-side.)*
+
+---
+
+## 🚀 Key Features
+
+- **9×6×9 Multiblock Starship Shipyard (Drydock Gantry):** Assemble a full gantry drydock with the **Structure Assembler** wand, load 8 spacecraft engineering modules + `100k RF`, and watch a 5-second overhead laser-welding sequence physically fabricate your **Horizon Lander** on the pad. Parked ships on the bay automatically receive hull repair and RF charging.
+- **Physical 3D Horizon Lander Flight:** True Newtonian & hybrid VTOL/aerodynamic flight with per-planet gravity and atmosphere (including zero-atmosphere vacuum drift), `0–100%` gradual throttle, articulated `0°–81°` vectoring nozzles, `+9°` Center-of-Mass **Hover Mode (`[R]`)**, curved banking turns, dynamic fuel burn, hull damage/repair, and mid-air **Auto-Land (`[G]`)**.
+- **Co-op Multiplayer & Fleet Landings:** Up to **4 players** can ride a single starship together, share the same walkable `orbital_transit` cabin, and arrive seated together on destination planets. Includes **world-shared co-op quest progression**, **26+ block de-conflicted multi-ship landings**, and **launch-origin return memory**.
+- **3-Tier Astronaut Expedition Backpacks (`[B]`):** Upgradeable **27 / 45 / 54 slot** backpacks that preserve all stored items on upgrade; Tier 2 & 3 automatically feed RF from internal energy cells to your equipped hazard suit, and Tier 3 is fire/lava proof.
+- **Solar Collapse, Live Mars Terraforming & 6-Sector Magnetosphere:** Overworld solar instability phases, live 3-stage Mars terraforming (melting polar ice, rising seas, greening biosphere), Red Giant CME solar storms, leak-checked Lead Concrete shelters, and a 6-sector planetary Magnetosphere Spire network.
+- **4 Exoplanets, 7×7×7 Aether Reactor & Stellar Engineering Endgame:** Explore **Hephaestus-IV**, **Pelagia-9**, **Nyx-0**, and **Sanctuary** with Erebus Black Hole tidal gravity, assemble the 7×7×7 Aether Reactor with the Structure Assembler wand, exile the dying Red Giant star through a wormhole, ignite a new star spectrum, and restore Earth.
+
+---
+
+## 🎮 Controls Summary
+
+- **Expedition Backpack:** `[B]` anywhere in inventory (rebindable) or Right-Click in hand
+- **Board Ship / Cargo:** Right-Click to board (up to 4 crew) · `Shift + Right-Click` or `[I]` while seated for Cargo & Fuel
+- **Manual Physical Flight:** `[Space / Ctrl]` Throttle · `[W / S]` Pitch · `[A / D]` Bank & Turn · `[Q / E]` RCS Yaw · `[R]` Hover Mode (`+9°`) · `[V]` VTOL / Cruise Jet · `[L]` Landing Skids · `[X]` Cut Throttle · `[G]` Auto-Land (airborne) / Launch (parked)
+- **Orbital Transit Cabin (`orbital_transit`):** `[Shift]` Magnetic Boots · Right-Click bridge seats · Press `[G]` (or click the Helm) after arrival countdown to engage planetary descent or wormhole re-entry
+- **Flight Director Transponder:** Right-Click a parked ship to bind, then Right-Click any target block (`6–1000 m`) for autonomous curved relocation flight
+- **Structure Assembler Wand:** Right-Click a core block to assemble multiblocks from your inventory (Wormhole, Shipyard, Magnetosphere Spire, Solar Array, Fuel Turbine, Aether Reactor); `Shift + Right-Click` air to toggle Wormhole tier (`7×5×7` / `45×41×45`)
+
+---
+
+## 🧪 In-Game Test Commands
+
+> Requires Cheats / OP (`permission level 2`).
+
+### Instant Multiblock & Ship Setups
 ```mcfunction
-# 9x6x9 Gemi Tersanesi (enerjili + 8 modül hazır)
+# Powered & loaded 9x6x9 Starship Shipyard
 /galacticpurpose shipyard build
 
-# 7x7x7 Aether Reaktörü (yakıtlı + soğutmalı hazır)
+# Fueled & cooled 7x7x7 Aether Reactor
 /galacticpurpose reactor build
 
-# 45x41x45 Devasa Solucan Deliği + Pist + Horizon Lander
+# 45x41x45 Colossal Wormhole + Magnetic Runway + Parked Horizon Lander
 /galacticpurpose wormhole build colossal stable hephaestus_iv
 /galacticpurpose wormhole build colossal stable pelagia_9
 /galacticpurpose wormhole build colossal stable nyx_0
 /galacticpurpose wormhole build colossal stable sanctuary
 ```
 
-Diğer Solucan Deliği / Çöküş / Gemi komutları:
+Additional Wormhole / Ship commands:
 ```mcfunction
 /galacticpurpose wormhole build colossal unstable
 /galacticpurpose wormhole build small stable hephaestus_iv
@@ -52,7 +90,7 @@ Diğer Solucan Deliği / Çöküş / Gemi komutları:
 /galacticpurpose transit hephaestus_iv
 ```
 
-### 2. Gezegen Işınlanma, Yörünge Gelgit Fazı & Yıldız Mühendisliği Finali
+### Planet Travel, Tidal Orbit & Stellar Endgame
 ```mcfunction
 /galacticpurpose goto mars
 /galacticpurpose goto hephaestus_iv
@@ -70,7 +108,7 @@ Diğer Solucan Deliği / Çöküş / Gemi komutları:
 /galacticpurpose stellar earth_orbit
 ```
 
-### 3. Dünya Güneş Çöküşü & Mars Dünyalaştırma Testleri
+### Overworld Collapse & Mars Terraforming
 ```mcfunction
 /galacticpurpose codex
 /galacticpurpose status
@@ -85,7 +123,7 @@ Diğer Solucan Deliği / Çöküş / Gemi komutları:
 /galacticpurpose mars storm active
 ```
 
-### 4. Hızlı Eşya Alma (`/give`)
+### Quick Item Grants (`/give`)
 ```mcfunction
 /give @s galacticpurpose:structure_assembler
 /give @s galacticpurpose:expedition_backpack
@@ -98,36 +136,25 @@ Diğer Solucan Deliği / Çöküş / Gemi komutları:
 
 ---
 
-## 🚀 Kontroller (Özet)
-- **Keşif Çantası:** Envanterdeyken `[B]` veya elde Sağ Tık
-- **Gemiye Binme / Kargo:** Sağ Tık ile bin (en fazla 4 kişi) · `Shift + Sağ Tık` veya gemideyken `[I]` ile kargo/yakıt ekranı
-- **Manuel Fiziksel Uçuş:** `[Space / Ctrl]` Gaz · `[W / S]` Burun · `[A / D]` Kanat Yatırma & Kavis · `[Q / E]` RCS Sapma · `[R]` Hover Modu (`+9°`) · `[V]` VTOL / Jet · `[L]` İniş Takımı · `[X]` Gaz Kes · `[G]` Havada Oto-İniş / Yerde Yörünge veya Pist Ateşlemesi
-- **Yörünge Kabini (`orbital_transit`):** `[Shift]` Manyetik Bot · Köprü koltuklarına Sağ Tık · Varış sayacı bitince `[G]` (veya ön Köprü Dümeni) ile atmosfere / solucan deliğine gir
-- **Uçuş Yönlendirici (`Flight Director`):** Park hâlindeki gemiye Sağ Tıkla (bağlar), ardından `6–1000 m` mesafedeki herhangi bir bloğa Sağ Tıkla
+## 🛠️ Building & Testing from Source
 
----
+On Windows, double-click **[run-test-client.bat](run-test-client.bat)** to launch the development client directly, or run Gradle from the terminal:
 
-## 🛠️ Kurulum ve Geliştirici Komutları
-- **Hedef Sürüm:** Minecraft `1.21.1` • Fabric Loader `0.20.1+` • Fabric API `0.116.17+1.21.1` • Java `21+`
-- **TeamReborn Energy `4.1.0`:** Mod `.jar` içine gömülüdür (`include`).
-
-Windows'ta tek tıkla test sürümünü açmak için repo ana klasöründeki **[run-test-client.bat](run-test-client.bat)** dosyasına **çift tıklayabilirsiniz** (doğrudan `.\gradlew.bat runClient` başlatır).
-
-Kaynaktan komut satırıyla açmak veya `.jar` derlemek için:
 ```bash
-# Doğrudan geliştirici istemcisini başlat
+# Launch development client
 ./gradlew runClient
 
-# Derlenebilir mod .jar paketini oluştur (build/libs/ altında çıkar)
+# Build distributable mod JAR (outputs to build/libs/)
 ./gradlew build
 
-# Tüm JUnit birim testlerini + Fabric GameTest süitini çalıştır
+# Run all JUnit unit tests + Fabric GameTests
 ./gradlew test runGameTest
 ```
-*(Windows PowerShell'de `./gradlew` yerine `.\gradlew.bat` kullanabilirsiniz.)*
+*(Use `.\gradlew.bat` on Windows PowerShell.)*
 
 ---
 
-## 📜 Lisans & Ses Kaynakçası
-- Kod ve özgün varlıklar **[MIT License](LICENSE)** altındadır.
-- Roket motor sesleri kamu malı **NASA** kayıtlarından (`CC PDM 1.0`) türetilmiştir — detaylar için [CREDITS.md](CREDITS.md).
+## 📜 License & Audio Credits
+
+- Source code and original assets are licensed under the **[MIT License](LICENSE)**.
+- Rocket propulsion audio is derived from public-domain **NASA** recordings (`CC PDM 1.0`) — see [CREDITS.md](CREDITS.md) for full attribution.
