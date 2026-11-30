@@ -1410,13 +1410,19 @@ public class GalacticPurposeGameTests implements FabricGameTest {
 		BlockPos altarPos = sanctBase.offset(0, 1, -2);
 		int altarCx = altarPos.getX() >> 4;
 		int altarCz = altarPos.getZ() >> 4;
-		sanct.setChunkForced(altarCx, altarCz, true);
-		sanct.setChunkForced(altarCx, altarCz - 1, true);
+		// Force a full 4x4 chunk neighborhood around altarPos so Minecraft promotes the center chunks
+		// (including X=-1..0, Z=-7..-6) to ENTITY_TICKING even on a brand-new empty CI world!
+		for (int dx = -2; dx <= 1; dx++) {
+			for (int dz = -2; dz <= 1; dz++) {
+				sanct.setChunkForced(altarCx + dx, altarCz + dz, true);
+				sanct.getChunk(altarCx + dx, altarCz + dz);
+			}
+		}
 		helper.assertTrue(sanct.getBlockState(altarPos).is(ModBlocks.BOSS_ALTAR),
 			"Sanctuary Landmark must include Guardian Awakening Altar");
 
-		// Wait 4 ticks so Sanctuary's PersistentEntitySectionManager promotes the forced chunk to entity-accessible!
-		helper.runAfterDelay(4, () -> {
+		// Wait 10 ticks so Sanctuary's PersistentEntitySectionManager promotes the forced chunks to entity-accessible!
+		helper.runAfterDelay(10, () -> {
 			// Ensure idempotency if a previous interrupted test run persisted an altar boss in build/run/gameTest/world
 			sanct.getEntitiesOfClass(TieredBossEntity.class, new AABB(altarPos).inflate(48.0)).forEach(TieredBossEntity::discard);
 
@@ -1444,8 +1450,11 @@ public class GalacticPurposeGameTests implements FabricGameTest {
 			helper.assertTrue(colossusList.get(0).getMaxHealth() >= 800.0f,
 				"Erebus Ark Colossus must have >= 800 HP, got " + colossusList.get(0).getMaxHealth());
 			colossusList.forEach(TieredBossEntity::discard);
-			sanct.setChunkForced(altarCx, altarCz, false);
-			sanct.setChunkForced(altarCx, altarCz - 1, false);
+			for (int dx = -2; dx <= 1; dx++) {
+				for (int dz = -2; dz <= 1; dz++) {
+					sanct.setChunkForced(altarCx + dx, altarCz + dz, false);
+				}
+			}
 			helper.succeed();
 		});
 	}
